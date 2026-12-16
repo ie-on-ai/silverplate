@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.ie-on-ai/silverplate",
+  "title": "silverplate",
+  "description": "For each purpose, your AI checks its answer against the words you chose and fixes it first.",
+  "repository": {
+    "url": "https://github.com/ie-on-ai/silverplate",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/ie-on-ai/silverplate/releases/download/v0.1.0/silverplate.mcpb",
+      "fileSha256": "f82e9a7b09bde475781f443461173376af0e944f36381790107fe866c2003a87",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
