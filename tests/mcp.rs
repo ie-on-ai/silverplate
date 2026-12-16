@@ -135,12 +135,12 @@ impl Server {
         stdin.flush().unwrap();
     }
 
-    /// The next stdout message, or panic after 30 seconds or on a non-MCP line. (A test build
-    /// checking 2 MB of text takes several seconds on a slower machine.)
+    /// The next stdout message, or panic after 120 seconds or on a non-MCP line. (A test build
+    /// checking 2 MB of text took over 30 seconds on a GitHub-hosted Intel Mac.)
     fn next(&self) -> Value {
         self.lines
-            .recv_timeout(Duration::from_secs(30))
-            .expect("no message within 30 seconds")
+            .recv_timeout(Duration::from_secs(120))
+            .expect("no message within 120 seconds")
             .unwrap_or_else(|e| panic!("{e}"))
     }
 

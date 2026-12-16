@@ -4,6 +4,8 @@
 
 > A word fitly spoken is like apples of gold in pictures of silver. (Proverbs 25:11)
 
+<a href="https://youtu.be/oLXFCKKljnk"><img src="https://i.ytimg.com/vi/oLXFCKKljnk/maxresdefault.jpg" width="480" alt="silverplate in 80 seconds: the video with music on YouTube"></a>
+
 **For each purpose, your AI checks its answer against the words you chose and fixes it before it
 answers.** Set the words to use and the words to avoid for each kind of writing, such as a résumé,
 interview notes, a blog or a report, and the AI checks its draft against those lists and fixes what
