@@ -1,0 +1,60 @@
+# Tests and builds silverplate on macOS (Apple and Intel chips), Windows and Linux (x86-64 and ARM).
+# It runs by itself only in the public repository; anywhere else, start it by hand (Actions → ci →
+# Run workflow), so a private copy spends no runner minutes unasked.
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  SILVERPLATE_RECORD: "0"
+
+jobs:
+  test:
+    if: github.event_name == 'workflow_dispatch' || github.repository == 'ie-on-ai/silverplate'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust (stable)
+        run: rustup update stable && rustup default stable
+      - name: Tests
+        run: cargo test --locked
+      - name: Tests without default features
+        run: cargo test --locked --no-default-features
+      - name: Tests of the hosted checker
+        run: cargo test --locked --features hosted
+      - name: Release build
+        run: cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: silverplate-${{ matrix.target }}
+          path: |
+            target/release/silverplate
+            target/release/silverplate.exe
+          if-no-files-found: error
+
+  scripts:
+    if: github.event_name == 'workflow_dispatch' || github.repository == 'ie-on-ai/silverplate'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Script tests
+        run: |
+          for t in scripts/test_*.py; do python3 -I "$t"; done

@@ -1,0 +1,2 @@
+# The example packs, one per language. Replace them with your own packs when you are ready.
+default_packs = ["packs/example-en", "packs/example-ko"]

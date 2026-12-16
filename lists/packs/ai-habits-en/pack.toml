@@ -1,0 +1,6 @@
+name = "ai-habits-en"
+display_name = "AI-writing habits"
+lists = ["terms.csv"]
+guide = "guide.md"
+language = "en"
+public = true

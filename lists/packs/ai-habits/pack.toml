@@ -1,0 +1,6 @@
+name = "ai-habits"
+display_name = "AI 글투"
+lists = ["terms.csv"]
+guide = "guide.md"
+language = "ko"
+public = true

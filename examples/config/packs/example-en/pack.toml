@@ -1,0 +1,4 @@
+name = "example-en"
+language = "en"
+lists = ["terms.csv"]
+guide = "guide.md"

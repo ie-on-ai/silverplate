@@ -1,0 +1,2 @@
+term,regex,gloss,action,source,audience,scope
+reference entry ([n] …),^(?:[-*+] )?\[\d+\] .*,,keep,reference entries stay in the work's language,,

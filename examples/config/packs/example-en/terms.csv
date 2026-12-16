@@ -1,0 +1,6 @@
+term,regex,gloss,action,source
+touch base,,talk briefly or meet,replace,silverplate example
+deep dive,,detailed review,replace,silverplate example
+bandwidth,,time (we have no bandwidth → we have no time),replace,silverplate example
+network bandwidth,,,keep,silverplate example
+MTBF,,mean time between failures,explain,silverplate example

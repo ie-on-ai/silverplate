@@ -1,0 +1,11 @@
+[package]
+name = "silverplate-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+caseless = "0.2"
+fancy-regex = "0.20"
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }

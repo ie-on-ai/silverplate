@@ -1,0 +1,6 @@
+term,regex,gloss,action,source
+금번,,이번,replace,silverplate example
+시건,,잠금 (시건장치 → 잠금장치),replace,silverplate example
+스펙,,사양,replace,silverplate example
+스펙트럼,,,keep,silverplate example
+MTBF,,평균 고장 간격,explain,silverplate example

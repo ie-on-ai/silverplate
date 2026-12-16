@@ -1,0 +1,15 @@
+[package]
+name = "silverplate-web"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+silverplate-core = { path = "../core" }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[build-dependencies]
+toml = "0.8"

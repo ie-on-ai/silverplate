@@ -1,0 +1,4 @@
+name = "example-ko"
+language = "ko"
+lists = ["terms.csv"]
+guide = "guide.md"

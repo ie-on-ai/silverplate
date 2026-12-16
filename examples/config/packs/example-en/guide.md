@@ -1,0 +1,2 @@
+- Lead with the conclusion: the first sentence says what you found or what you need.
+- The first time you use a word the reader may not know, give its meaning with it: plain words (TERM).
