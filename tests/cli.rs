@@ -77,18 +77,18 @@ fn code(o: &Output) -> i32 {
 /// Writes `xdg/silverplate/config.toml` and the `demo` pack under `dir`.
 fn config_with_demo_pack(dir: &Path) {
     let cfg = dir.join("xdg").join("silverplate");
-    fs::create_dir_all(cfg.join("packs/demo")).unwrap();
+    fs::create_dir_all(common::at(&cfg, "packs/demo")).unwrap();
     fs::write(
         cfg.join("config.toml"),
         "default_packs = [\"packs/demo\"]\n",
     )
     .unwrap();
     fs::write(
-        cfg.join("packs/demo/pack.toml"),
+        common::at(&cfg, "packs/demo/pack.toml"),
         "name = \"demo\"\nlists = [\"terms.csv\"]\ngreeting = \"hello!\"\nfarewell = \"bye!\"\n",
     )
     .unwrap();
-    fs::write(cfg.join("packs/demo/terms.csv"), DEMO_CSV).unwrap();
+    fs::write(common::at(&cfg, "packs/demo/terms.csv"), DEMO_CSV).unwrap();
 }
 
 /// One CSV field, quoted when it holds a comma, a quote or a newline.
@@ -165,18 +165,18 @@ fn config_with_guides(dir: &Path, story: &str) {
     )
     .unwrap();
     fs::write(
-        cfg.join("packs/demo/pack.toml"),
+        common::at(&cfg, "packs/demo/pack.toml"),
         "name = \"demo\"\nlists = [\"terms.csv\"]\nguide = \"guide.md\"\n",
     )
     .unwrap();
-    fs::write(cfg.join("packs/demo/guide.md"), "G").unwrap();
-    fs::create_dir_all(cfg.join("packs/story")).unwrap();
+    fs::write(common::at(&cfg, "packs/demo/guide.md"), "G").unwrap();
+    fs::create_dir_all(common::at(&cfg, "packs/story")).unwrap();
     fs::write(
-        cfg.join("packs/story/pack.toml"),
+        common::at(&cfg, "packs/story/pack.toml"),
         "name = \"story\"\ndisplay_name = \"Story guide\"\nlists = []\nguide = \"guide.md\"\n",
     )
     .unwrap();
-    fs::write(cfg.join("packs/story/guide.md"), story).unwrap();
+    fs::write(common::at(&cfg, "packs/story/guide.md"), story).unwrap();
 }
 
 const STORY_HEADING: &str = "## Guide for this document: Story guide (`story`)";
@@ -185,7 +185,7 @@ const STORY_HEADING: &str = "## Guide for this document: Story guide (`story`)";
 fn runtime_match_failure_discards_all_cli_findings() {
     let t = TempDir::new().unwrap();
     config_with_demo_pack(t.path());
-    fs::write(t.path().join("xdg/silverplate/packs/demo/terms.csv"),
+    fs::write(common::at(t.path(), "xdg/silverplate/packs/demo/terms.csv"),
         "term,regex,gloss,action\nprobe,^(a|aa)+\\1$,plain,replace\nword,,plain,replace\n").unwrap();
     fs::write(t.path().join("first.md"), "word").unwrap();
     fs::write(t.path().join("bad.md"), format!("{}!", "a".repeat(40))).unwrap();
@@ -237,11 +237,11 @@ fn guide_language_and_folder() {
     config_with_registers(t.path());
     let cfg = t.path().join("xdg").join("silverplate");
     fs::write(
-        cfg.join("packs/demo/pack.toml"),
+        common::at(&cfg, "packs/demo/pack.toml"),
         "name = \"demo\"\nlists = [\"terms.csv\"]\nlanguage = \"ko\"\nguide = \"guide.md\"\n",
     )
     .unwrap();
-    fs::write(cfg.join("packs/demo/guide.md"), "한국어 지침").unwrap();
+    fs::write(common::at(&cfg, "packs/demo/guide.md"), "한국어 지침").unwrap();
     let o = run(&["guide"], t.path(), None);
     assert_eq!(code(&o), 0, "{}", err(&o));
     assert!(out(&o).contains("한국어 지침"), "{}", out(&o));
@@ -253,9 +253,9 @@ fn guide_language_and_folder() {
     let o = run(&["guide"], t.path(), None);
     assert!(out(&o).contains("Registers (sentence endings for the kind of writing): public, engineering."), "{}", out(&o));
     fs::write(t.path().join(".silverplate.toml"), "chosen_packs = [\"public\"]\n").unwrap();
-    fs::write(cfg.join("packs/public/guide.md"), "P").unwrap();
+    fs::write(common::at(&cfg, "packs/public/guide.md"), "P").unwrap();
     fs::write(
-        cfg.join("packs/public/pack.toml"),
+        common::at(&cfg, "packs/public/pack.toml"),
         "name = \"public\"\ndisplay_name = \"공개 글\"\nregister = true\nlanguage = \"ko\"\nlists = [\"terms.csv\"]\nguide = \"guide.md\"\n",
     )
     .unwrap();
@@ -293,7 +293,7 @@ fn guide_works_while_a_named_pack_folder_is_missing() {
     let t = TempDir::new().unwrap();
     config_with_guides(t.path(), "S");
     fs::write(
-        t.path().join("xdg/silverplate/config.toml"),
+        common::at(t.path(), "xdg/silverplate/config.toml"),
         "default_packs = [\"packs/demo\"]\nnamed_packs = [\"packs/story\", \"packs/other\"]\n",
     )
     .unwrap();
@@ -309,7 +309,7 @@ fn guide_works_while_a_named_pack_folder_is_missing() {
     let o = run(&["guide", "--pack", "other"], t.path(), None);
     assert_eq!((code(&o), out(&o)), (2, String::new()));
     assert!(
-        err(&o).contains("packs/other: pack folder not found"),
+        err(&o).contains(&common::native("packs/other: pack folder not found")),
         "{}",
         err(&o)
     );
@@ -618,7 +618,7 @@ fn uppercase_suffixes_pick_the_same_reader_as_lowercase() {
 
 /// Writes the reader `id` with one list under `xdg/silverplate/readers/<id>/`.
 fn reader_in(dir: &Path, id: &str, csv: &str) {
-    let folder = dir.join("xdg/silverplate/readers").join(id);
+    let folder = common::at(dir, "xdg/silverplate/readers").join(id);
     fs::create_dir_all(&folder).unwrap();
     fs::write(
         folder.join("pack.toml"),
@@ -694,7 +694,7 @@ fn a_reader_loads_without_the_default_packs() {
 
 /// Like `reader_in`, but the reader writes for engineers.
 fn engineer_reader_in(dir: &Path, id: &str, csv: &str) {
-    let folder = dir.join("xdg/silverplate/readers").join(id);
+    let folder = common::at(dir, "xdg/silverplate/readers").join(id);
     fs::create_dir_all(&folder).unwrap();
     fs::write(
         folder.join("pack.toml"),
@@ -706,7 +706,7 @@ fn engineer_reader_in(dir: &Path, id: &str, csv: &str) {
 
 /// Replaces the demo pack's list.
 fn demo_pack_csv(dir: &Path, csv: &str) {
-    fs::write(dir.join("xdg/silverplate/packs/demo/terms.csv"), csv).unwrap();
+    fs::write(common::at(dir, "xdg/silverplate/packs/demo/terms.csv"), csv).unwrap();
 }
 
 #[test]
@@ -1108,14 +1108,14 @@ mod remote {
     fn packs_verify_accepts_a_sound_folder_and_names_a_broken_one() {
         let dir = TempDir::new().unwrap();
         let repo = dir.path().join("checkout");
-        fs::create_dir_all(repo.join("packs/demo")).unwrap();
+        fs::create_dir_all(common::at(&repo, "packs/demo")).unwrap();
         fs::write(
             repo.join("config.toml"),
             "default_packs = [\"packs/demo\"]\n",
         )
         .unwrap();
-        fs::write(repo.join("packs/demo/pack.toml"), PACK_TOML).unwrap();
-        fs::write(repo.join("packs/demo/terms.csv"), terms("전장비")).unwrap();
+        fs::write(common::at(&repo, "packs/demo/pack.toml"), PACK_TOML).unwrap();
+        fs::write(common::at(&repo, "packs/demo/terms.csv"), terms("전장비")).unwrap();
         let repo_arg = repo.to_str().unwrap();
         let ok = run(&["packs", "verify", repo_arg], dir.path(), None);
         assert_eq!(
@@ -1123,17 +1123,17 @@ mod remote {
             (0, "ok\n".into(), "".into())
         );
         fs::write(
-            repo.join("packs/demo/pack.toml"),
+            common::at(&repo, "packs/demo/pack.toml"),
             "name = \"demo\"\nlists = [\"missing.csv\"]\n",
         )
         .unwrap();
-        fs::create_dir_all(repo.join("readers/it-reader")).unwrap();
+        fs::create_dir_all(common::at(&repo, "readers/it-reader")).unwrap();
         fs::write(
-            repo.join("readers/it-reader/pack.toml"),
+            common::at(&repo, "readers/it-reader/pack.toml"),
             "name = \"it-reader\"\naudience = \"board\"\nlists = [\"t.csv\"]\n",
         )
         .unwrap();
-        fs::write(repo.join("readers/it-reader/t.csv"), terms("전장비")).unwrap();
+        fs::write(common::at(&repo, "readers/it-reader/t.csv"), terms("전장비")).unwrap();
         let bad = run(&["packs", "verify", repo_arg], dir.path(), None);
         assert_eq!((code(&bad), out(&bad)), (1, String::new()));
         let e = err(&bad);
@@ -1236,22 +1236,22 @@ mod remote {
         // A pack beside the checkout and a file elsewhere: both load, so only the
         // path rule finds them.
         fs::create_dir_all(dir.path().join("outside")).unwrap();
-        fs::write(dir.path().join("outside/pack.toml"), PACK_TOML).unwrap();
-        fs::write(dir.path().join("outside/terms.csv"), terms("전장비")).unwrap();
+        fs::write(common::at(dir.path(), "outside/pack.toml"), PACK_TOML).unwrap();
+        fs::write(common::at(dir.path(), "outside/terms.csv"), terms("전장비")).unwrap();
         let elsewhere = dir.path().join("elsewhere.txt");
         fs::write(&elsewhere, "not a guide\n").unwrap();
-        fs::create_dir_all(repo.join("packs/demo")).unwrap();
+        fs::create_dir_all(common::at(&repo, "packs/demo")).unwrap();
         fs::write(
             repo.join("config.toml"),
             "default_packs = [\"packs/demo\", \"../outside\"]\n",
         )
         .unwrap();
         fs::write(
-            repo.join("packs/demo/pack.toml"),
+            common::at(&repo, "packs/demo/pack.toml"),
             format!("{PACK_TOML}guide = \"{}\"\n", elsewhere.display()),
         )
         .unwrap();
-        fs::write(repo.join("packs/demo/terms.csv"), terms("전장비")).unwrap();
+        fs::write(common::at(&repo, "packs/demo/terms.csv"), terms("전장비")).unwrap();
         let o = run(
             &["packs", "verify", repo.to_str().unwrap()],
             dir.path(),
@@ -1261,7 +1261,7 @@ mod remote {
         let e = err(&o);
         assert!(e.contains("config.toml: `default_packs`"), "{e}");
         assert!(e.contains("../outside"), "{e}");
-        assert!(e.contains("packs/demo/pack.toml: `guide`"), "{e}");
+        assert!(e.contains(&common::native("packs/demo/pack.toml: `guide`")), "{e}");
         assert!(!e.contains("not a guide"), "{e}");
         assert!(e.lines().all(|l| l.starts_with("silverplate: ")), "{e}");
     }
@@ -1350,12 +1350,12 @@ mod remote {
             None,
         );
         assert_eq!(code(&ex), 0, "{}", err(&ex));
-        fs::remove_file(export.join("packs/demo/terms.csv")).unwrap();
+        fs::remove_file(common::at(&export, "packs/demo/terms.csv")).unwrap();
         let im = cli_offline(&["packs", "import", export_arg], b.path(), None);
         assert_eq!((code(&im), out(&im)), (2, String::new()));
         let e = err(&im);
         assert!(e.contains("was not imported"), "{e}");
-        assert!(e.contains("packs/demo/terms.csv"), "{e}");
+        assert!(e.contains(&common::native("packs/demo/terms.csv")), "{e}");
         assert!(!e.contains("staging-"), "{e}");
         let st = cli_offline(&["packs", "status"], b.path(), None);
         assert!(out(&st).ends_with("no copy\n"), "{}", out(&st));
@@ -1608,7 +1608,7 @@ fn check_pack_applies_a_named_packs_rows() {
 fn a_mixed_language_run_prints_each_warning_once() {
     let t = TempDir::new().unwrap();
     config_with_registers(t.path());
-    let config = t.path().join("xdg/silverplate/config.toml");
+    let config = common::at(t.path(), "xdg/silverplate/config.toml");
     // An unknown key: every load of the lists warns about it.
     fs::write(
         &config,
@@ -1644,11 +1644,14 @@ fn a_broken_project_file_is_reported_without_the_input_name() {
     for args in [&["check", "ko.md"][..], &["check", "--language", "ko", "ko.md"]] {
         let o = run(args, t.path(), None);
         assert_eq!((code(&o), out(&o)), (2, String::new()), "{args:?}");
+        let e = err(&o);
+        let path = e
+            .strip_prefix("silverplate: ")
+            .and_then(|rest| rest.strip_suffix(": language must be ko or en\n"));
         assert!(
-            err(&o).starts_with("silverplate: /")
-                && err(&o).ends_with("/.silverplate.toml: language must be ko or en\n"),
-            "{args:?}: {}",
-            err(&o)
+            path.is_some_and(|p| Path::new(p).is_absolute()
+                && p.ends_with(&common::native("/.silverplate.toml"))),
+            "{args:?}: {e}"
         );
     }
 }
@@ -1719,13 +1722,13 @@ fn guide_words_show_personal_rows() {
     config_with_demo_pack(t.path());
     let cfg = t.path().join("xdg").join("silverplate");
     fs::write(
-        cfg.join("packs/demo/terms.csv"),
+        common::at(&cfg, "packs/demo/terms.csv"),
         "term,regex,gloss,action\n재다 (계산·측정),재(?:다|어|고|는),측정하다,replace\n",
     )
     .unwrap();
     fs::create_dir_all(cfg.join("personal")).unwrap();
     fs::write(
-        cfg.join("personal/terms.csv"),
+        common::at(&cfg, "personal/terms.csv"),
         "term,regex,gloss,action,source\n재다 (계산·측정),,계측하다,replace,Ann 2026-12-02\n",
     )
     .unwrap();
@@ -1737,7 +1740,7 @@ fn guide_words_show_personal_rows() {
 
 /// The lines of the record in `dir`'s state folder, each parsed; none without a record.
 fn record_lines(dir: &Path) -> Vec<serde_json::Value> {
-    fs::read_to_string(dir.join("state/silverplate/record.jsonl"))
+    fs::read_to_string(common::at(dir, "state/silverplate/record.jsonl"))
         .unwrap_or_default()
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
@@ -1765,7 +1768,7 @@ fn check_records_under_xdg_state_home() {
     assert_eq!(lines[0]["findings"][0]["term"], "플릿");
     assert_eq!(lines[0]["findings"][0]["pack"], "demo");
     assert!(lines[0]["doc"].is_string(), "{}", lines[0]);
-    let record = fs::read_to_string(t.path().join("state/silverplate/record.jsonl")).unwrap();
+    let record = fs::read_to_string(common::at(t.path(), "state/silverplate/record.jsonl")).unwrap();
     assert!(!record.contains("비밀"), "{record}");
     assert!(!t.path().join(".local").exists(), "the record went under HOME");
     // The same file again is unchanged: nothing is written.
@@ -1877,7 +1880,7 @@ fn an_unwritable_record_only_warns() {
     let t = TempDir::new().unwrap();
     config_with_demo_pack(t.path());
     fs::create_dir_all(t.path().join("state")).unwrap();
-    fs::write(t.path().join("state/silverplate"), "a file, not a folder").unwrap();
+    fs::write(common::at(t.path(), "state/silverplate"), "a file, not a folder").unwrap();
     fs::write(t.path().join("a.md"), "플릿\n").unwrap();
     fs::write(t.path().join("b.md"), "커밋\n").unwrap();
     let unrecorded = output(recording(&["check", "--no-record", "a.md", "b.md"], t.path()), None);
@@ -1900,7 +1903,7 @@ fn a_deleted_record_starts_again() {
     fs::write(t.path().join("a.md"), "플릿\n").unwrap();
     let o = output(recording(&["check", "a.md"], t.path()), None);
     assert_eq!(code(&o), 1, "{}", err(&o));
-    fs::remove_file(t.path().join("state/silverplate/record.jsonl")).unwrap();
+    fs::remove_file(common::at(t.path(), "state/silverplate/record.jsonl")).unwrap();
     // The index is still there; the unchanged file is written again all the same.
     let o = output(recording(&["check", "a.md"], t.path()), None);
     assert_eq!(code(&o), 1, "{}", err(&o));
@@ -1917,7 +1920,7 @@ fn a_state_folder_that_is_not_absolute_only_warns() {
     let mut relative = recording(&["check", "a.md"], t.path());
     relative.env("XDG_STATE_HOME", "state");
     let mut unset = recording(&["check", "a.md"], t.path());
-    unset.env_remove("XDG_STATE_HOME").env_remove("HOME");
+    unset.env_remove("XDG_STATE_HOME").env_remove("HOME").env_remove("USERPROFILE");
     for c in [relative, unset] {
         let o = output(c, None);
         assert_eq!(code(&o), 1, "{}", err(&o));
@@ -1938,7 +1941,7 @@ const JAE: &str = "재다 (계산·측정)";
 fn jae_setup(dir: &Path) {
     config_with_demo_pack(dir);
     fs::write(
-        dir.join("xdg/silverplate/packs/demo/terms.csv"),
+        common::at(dir, "xdg/silverplate/packs/demo/terms.csv"),
         format!("term,regex,gloss,action\n{JAE},재(?:다|어|고|는),측정하다,replace\n"),
     )
     .unwrap();
@@ -1946,7 +1949,7 @@ fn jae_setup(dir: &Path) {
 }
 
 fn personal_file(dir: &Path) -> std::path::PathBuf {
-    dir.join("xdg/silverplate/personal/terms.csv")
+    common::at(dir, "xdg/silverplate/personal/terms.csv")
 }
 
 #[test]
@@ -1994,7 +1997,7 @@ fn personal_preview_writes_nothing() {
         out(&o),
         format!("preview: 2 findings of \"{JAE}\" in a.md would be removed\n")
     );
-    assert!(!t.path().join("xdg/silverplate/personal").exists());
+    assert!(!common::at(t.path(), "xdg/silverplate/personal").exists());
     assert!(!t.path().join("state").exists(), "the preview wrote a record");
     let o = run(
         &["personal", "add", "새말", "--keep", "--all", "--preview", "a.md"],
@@ -2061,7 +2064,7 @@ fn personal_add_keys_a_name_as_the_check_recorded_it() {
 fn personal_list_and_remove() {
     let t = TempDir::new().unwrap();
     jae_setup(t.path());
-    let dir = t.path().join("xdg/silverplate/personal");
+    let dir = common::at(t.path(), "xdg/silverplate/personal");
     let o = run(&["personal", "list"], t.path(), None);
     assert_eq!(out(&o), format!("no personal rows yet ({})\n", dir.display()));
     reader_in(t.path(), "process-engineer", DEMO_CSV);
@@ -2167,17 +2170,17 @@ fn the_personal_folder_holds_only_the_rows() {
         let o = run(args, t.path(), None);
         assert_eq!(code(&o), 0, "{args:?}: {}", err(&o));
     }
-    let dir = t.path().join("xdg/silverplate/personal");
-    assert_eq!(files_under(&dir), ["readers/process-engineer.csv", "terms.csv"]);
-    assert!(t.path().join("state/silverplate/personal.lock").is_file());
+    let dir = common::at(t.path(), "xdg/silverplate/personal");
+    assert_eq!(files_under(&dir), [common::native("readers/process-engineer.csv"), "terms.csv".into()]);
+    assert!(common::at(t.path(), "state/silverplate/personal.lock").is_file());
     // An add that fails leaves nothing behind either.
     let t = TempDir::new().unwrap();
     jae_setup(t.path());
-    fs::create_dir_all(t.path().join("xdg/silverplate/personal")).unwrap();
+    fs::create_dir_all(common::at(t.path(), "xdg/silverplate/personal")).unwrap();
     fs::write(personal_file(t.path()), "term,regex,gloss,action,source\nA,,,sometimes,x\n").unwrap();
     let o = run(&["personal", "add", "FEA", "--keep", "--all"], t.path(), None);
     assert_eq!(code(&o), 2, "{}", err(&o));
-    let dir = t.path().join("xdg/silverplate/personal");
+    let dir = common::at(t.path(), "xdg/silverplate/personal");
     assert_eq!(files_under(&dir), ["terms.csv"]);
 }
 
@@ -2188,7 +2191,7 @@ fn an_unknown_reader_is_refused() {
     let o = run(&["personal", "add", "FEA", "--keep", "--reader", "nobody"], t.path(), None);
     assert_eq!(code(&o), 2);
     assert!(err(&o).contains("nobody"), "{}", err(&o));
-    assert!(!t.path().join("xdg/silverplate/personal").exists());
+    assert!(!common::at(t.path(), "xdg/silverplate/personal").exists());
 }
 
 #[test]
@@ -2201,7 +2204,7 @@ fn record_with_no_record_yet() {
         out(&o),
         format!(
             "no record yet: checks are recorded in {}\n",
-            t.path().join("state/silverplate/record.jsonl").display()
+            common::at(t.path(), "state/silverplate/record.jsonl").display()
         )
     );
 }
@@ -2259,7 +2262,7 @@ fn bad_lines_are_skipped_and_counted() {
     jae_setup(t.path());
     let o = output(recording(&["check", "a.md"], t.path()), None);
     assert_eq!(code(&o), 1, "{}", err(&o));
-    let path = t.path().join("state/silverplate/record.jsonl");
+    let path = common::at(t.path(), "state/silverplate/record.jsonl");
     let mut text = fs::read_to_string(&path).unwrap();
     text.push_str("{\"v\":1,\"type\":\"che\nnot json\n");
     fs::write(&path, text).unwrap();
@@ -2359,7 +2362,7 @@ fn report_config(dir: &Path) {
     write_pack(&cfg, "packs/ownlist", "", &[[OWN_WORD, "", "내말", "replace"]]);
     fs::create_dir_all(cfg.join("personal")).unwrap();
     fs::write(
-        cfg.join("personal/terms.csv"),
+        common::at(&cfg, "personal/terms.csv"),
         format!("term,regex,gloss,action\n{PERSONAL_WORD},,개인말,replace\n"),
     )
     .unwrap();
@@ -2497,15 +2500,15 @@ fn report_until_defaults_to_today() {
 
 /// A lists folder outside the config folder: `config.toml` and the `demo` pack.
 fn lists_folder(dir: &Path) -> std::path::PathBuf {
-    let lists = dir.join("ext/lists");
-    fs::create_dir_all(lists.join("packs/demo")).unwrap();
+    let lists = common::at(dir, "ext/lists");
+    fs::create_dir_all(common::at(&lists, "packs/demo")).unwrap();
     fs::write(lists.join("config.toml"), "default_packs = [\"packs/demo\"]\n").unwrap();
     fs::write(
-        lists.join("packs/demo/pack.toml"),
+        common::at(&lists, "packs/demo/pack.toml"),
         "name = \"demo\"\nlists = [\"terms.csv\"]\n",
     )
     .unwrap();
-    fs::write(lists.join("packs/demo/terms.csv"), DEMO_CSV).unwrap();
+    fs::write(common::at(&lists, "packs/demo/terms.csv"), DEMO_CSV).unwrap();
     lists
 }
 

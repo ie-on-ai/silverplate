@@ -62,11 +62,8 @@ impl Server {
 
     /// Start the server from a prepared command (stdin and stdout are piped here).
     fn spawn(mut command: Command) -> Server {
-        let mut child = command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
+        let mut child =
+            common::spawn_retrying(command.stdin(Stdio::piped()).stdout(Stdio::piped()));
         let stdin = child.stdin.take().unwrap();
         let mut out = BufReader::new(child.stdout.take().unwrap());
         let (tx, frames) = mpsc::channel();
@@ -156,7 +153,7 @@ impl Server {
     }
 
     fn open(&mut self, path: &Path, text: &str) -> String {
-        let uri = format!("file://{}", path.display());
+        let uri = url::Url::from_file_path(path).unwrap().to_string();
         self.open_uri(&uri, text);
         uri
     }
@@ -191,19 +188,19 @@ impl Server {
 /// A folder with no project file, whose user config loads the list as a default pack.
 fn default_pack_only() -> TempDir {
     let dir = TempDir::new().unwrap();
-    let cfg = dir.path().join("xdg/silverplate");
-    fs::create_dir_all(cfg.join("packs/demo")).unwrap();
+    let cfg = common::at(dir.path(), "xdg/silverplate");
+    fs::create_dir_all(common::at(&cfg, "packs/demo")).unwrap();
     fs::write(
         cfg.join("config.toml"),
         "default_packs = [\"packs/demo\"]\n",
     )
     .unwrap();
     fs::write(
-        cfg.join("packs/demo/pack.toml"),
+        common::at(&cfg, "packs/demo/pack.toml"),
         "name = \"demo\"\nlists = [\"t.csv\"]\n",
     )
     .unwrap();
-    fs::write(cfg.join("packs/demo/t.csv"), CSV).unwrap();
+    fs::write(common::at(&cfg, "packs/demo/t.csv"), CSV).unwrap();
     dir
 }
 
@@ -218,7 +215,7 @@ fn project(config: &str) -> TempDir {
 #[test]
 fn an_english_document_gets_no_korean_rows() {
     let dir = default_pack_only();
-    let pack = dir.path().join("xdg/silverplate/packs/demo");
+    let pack = common::at(dir.path(), "xdg/silverplate/packs/demo");
     fs::write(
         pack.join("pack.toml"),
         "name = \"demo\"\nlanguage = \"ko\"\nlists = [\"t.csv\"]\n",
@@ -243,7 +240,7 @@ fn an_english_document_gets_no_korean_rows() {
 #[test]
 fn runtime_match_failure_is_visible_and_not_clean() {
     let dir = default_pack_only();
-    fs::write(dir.path().join("xdg/silverplate/packs/demo/t.csv"),
+    fs::write(common::at(dir.path(), "xdg/silverplate/packs/demo/t.csv"),
         "term,regex,gloss,action\nprobe,^(a|aa)+\\1$,plain,replace\n").unwrap();
     let mut s = Server::start(dir.path());
     s.handshake();
@@ -725,7 +722,7 @@ fn save(s: &mut Server, uri: &str) {
 
 /// The lines of the record the server under `dir` keeps.
 fn record_lines(dir: &Path) -> Vec<Value> {
-    fs::read_to_string(dir.join("state/silverplate/record.jsonl"))
+    fs::read_to_string(common::at(dir, "state/silverplate/record.jsonl"))
         .unwrap_or_default()
         .lines()
         .map(|l| serde_json::from_str(l).unwrap())
@@ -736,15 +733,15 @@ fn record_lines(dir: &Path) -> Vec<Value> {
 fn lsp_records_on_open_and_save_not_on_change() {
     let dir = project("default_packs = false\nterms = [\"t.csv\"]\n");
     // A user list too, so a document with no file (which has no project) is checked.
-    let cfg = dir.path().join("xdg/silverplate");
-    fs::create_dir_all(cfg.join("packs/demo")).unwrap();
+    let cfg = common::at(dir.path(), "xdg/silverplate");
+    fs::create_dir_all(common::at(&cfg, "packs/demo")).unwrap();
     fs::write(cfg.join("config.toml"), "default_packs = [\"packs/demo\"]\n").unwrap();
     fs::write(
-        cfg.join("packs/demo/pack.toml"),
+        common::at(&cfg, "packs/demo/pack.toml"),
         "name = \"demo\"\nlists = [\"t.csv\"]\n",
     )
     .unwrap();
-    fs::write(cfg.join("packs/demo/t.csv"), CSV).unwrap();
+    fs::write(common::at(&cfg, "packs/demo/t.csv"), CSV).unwrap();
     let path = dir.path().join("doc.md");
     fs::write(&path, "플릿 확인").unwrap();
     let mut s = Server::start(dir.path());
@@ -870,11 +867,11 @@ fn an_unchanged_program_says_nothing() {
 #[test]
 fn lsp_with_a_lists_folder_uses_its_rows() {
     let dir = TempDir::new().unwrap();
-    let lists = dir.path().join("ext/lists");
-    fs::create_dir_all(lists.join("packs/demo")).unwrap();
+    let lists = common::at(dir.path(), "ext/lists");
+    fs::create_dir_all(common::at(&lists, "packs/demo")).unwrap();
     fs::write(lists.join("config.toml"), "default_packs = [\"packs/demo\"]\n").unwrap();
-    fs::write(lists.join("packs/demo/pack.toml"), "name = \"demo\"\nlists = [\"t.csv\"]\n").unwrap();
-    fs::write(lists.join("packs/demo/t.csv"), CSV).unwrap();
+    fs::write(common::at(&lists, "packs/demo/pack.toml"), "name = \"demo\"\nlists = [\"t.csv\"]\n").unwrap();
+    fs::write(common::at(&lists, "packs/demo/t.csv"), CSV).unwrap();
     let mut command = Command::new(BIN);
     without_packs_vars(&mut command)
         .arg("lsp")

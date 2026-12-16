@@ -118,7 +118,7 @@ pub(crate) struct PersonalRemoveEntry {
 /// The key of a file: the hash of its canonical absolute path, or of the path as given when it
 /// cannot be made canonical.
 pub(crate) fn doc_key_for_path(path: &Path) -> String {
-    let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let path = crate::lists::canonical(path).unwrap_or_else(|_| path.to_path_buf());
     short_hash(path.as_os_str().as_encoded_bytes())
 }
 
@@ -452,10 +452,10 @@ impl RecordLock {
         loop {
             match file.try_lock_exclusive() {
                 Ok(()) => return Ok(RecordLock(file)),
-                Err(e) if e.kind() == ErrorKind::WouldBlock && Instant::now() < deadline => {
+                Err(e) if crate::lists::lock_is_busy(&e) && Instant::now() < deadline => {
                     thread::sleep(Duration::from_millis(10));
                 }
-                Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                Err(e) if crate::lists::lock_is_busy(&e) => {
                     return Err(format!("{}: still locked after 10 seconds", path.display()));
                 }
                 Err(e) => return Err(format!("{}: {e}", path.display())),
@@ -959,14 +959,18 @@ mod tests {
         );
     }
 
-    /// A relative path that names `abs` from the current folder.
+    /// A relative path that names `abs` from the current folder (on Windows, when both are
+    /// on one drive).
     fn relative_to_cwd(abs: &Path) -> PathBuf {
+        use std::path::Component::Normal;
         let cwd = std::env::current_dir().unwrap();
         let mut rel = PathBuf::new();
-        for _ in cwd.components().skip(1) {
+        for _ in cwd.components().filter(|c| matches!(c, Normal(_))) {
             rel.push("..");
         }
-        rel.push(abs.strip_prefix("/").unwrap());
+        for part in abs.components().filter(|c| matches!(c, Normal(_))) {
+            rel.push(part);
+        }
         rel
     }
 

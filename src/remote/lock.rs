@@ -16,7 +16,7 @@ impl CacheLock {
         loop {
             match file.try_lock_exclusive() {
                 Ok(()) => return Ok(Self(file)),
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                Err(e) if crate::lists::lock_is_busy(&e) => {
                     if Instant::now() >= deadline { return Err("packs cache is busy; try again".into()); }
                     thread::sleep(Duration::from_millis(25));
                 }

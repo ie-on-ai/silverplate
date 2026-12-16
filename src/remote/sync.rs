@@ -526,6 +526,11 @@ fn write_error(path: &Path, e: std::io::Error) -> FillError {
 
 #[cfg(test)]
 mod tests {
+    /// `rel`, written with `/`, as this system prints a path.
+    fn native(rel: &str) -> String {
+        rel.replace('/', std::path::MAIN_SEPARATOR_STR)
+    }
+
     use super::*;
     use crate::lists::verify_config;
     use crate::remote::gitlab::{encode, Response, CURL_NOT_FOUND, TOO_BIG};
@@ -909,9 +914,10 @@ mod tests {
         assert_eq!(
             got.warnings,
             vec![format!(
-                "the newest word lists (commit {}) do not load: readers/x/pack.toml: \
+                "the newest word lists (commit {}) do not load: {}: \
                  audience must be management or engineer; using the copy from 2026-11-12",
-                &commit(2)[..8]
+                &commit(2)[..8],
+                native("readers/x/pack.toml")
             )]
         );
         assert_eq!(got.dir, first.dir);
@@ -924,7 +930,7 @@ mod tests {
             .resolve(NOW, Instant::now())
             .unwrap_err();
         assert!(e.0.contains("do not load"), "{}", e.0);
-        assert!(e.0.contains("readers/x/pack.toml"), "{}", e.0);
+        assert!(e.0.contains(&native("readers/x/pack.toml")), "{}", e.0);
         assert!(store(t2.path()).current().is_none());
         assert_eq!(staging_left(t2.path()), Vec::<String>::new());
     }
@@ -980,8 +986,9 @@ mod tests {
         let w = &got.warnings[0];
         assert!(
             w.starts_with(&format!(
-                "the newest word lists (commit {}) do not load: packs/demo/pack.toml: `guide`",
-                &commit(2)[..8]
+                "the newest word lists (commit {}) do not load: {}: `guide`",
+                &commit(2)[..8],
+                native("packs/demo/pack.toml")
             )),
             "{w}"
         );
@@ -994,7 +1001,7 @@ mod tests {
         let e = syncer(&fake, t2.path())
             .resolve(NOW, Instant::now())
             .unwrap_err();
-        assert!(e.0.contains("packs/demo/pack.toml: `guide`"), "{}", e.0);
+        assert!(e.0.contains(&native("packs/demo/pack.toml: `guide`")), "{}", e.0);
         assert!(store(t2.path()).current().is_none());
     }
 
@@ -1016,7 +1023,7 @@ mod tests {
         assert_eq!(got.warnings.len(), 1);
         assert!(!got.warnings[0].contains(TOKEN), "{}", got.warnings[0]);
         assert!(
-            got.warnings[0].contains("readers/x/****.csv"),
+            got.warnings[0].contains(&native("readers/x/****.csv")),
             "{}",
             got.warnings[0]
         );
@@ -1033,7 +1040,7 @@ mod tests {
         assert!(!got.warnings[0].contains('\n'), "{}", got.warnings[0]);
         assert!(!got.warnings[0].contains(TOKEN), "{}", got.warnings[0]);
         assert!(
-            got.warnings[0].contains("readers/x/pack.toml: TOML parse error at line 3"),
+            got.warnings[0].contains(&native("readers/x/pack.toml: TOML parse error at line 3")),
             "{}",
             got.warnings[0]
         );

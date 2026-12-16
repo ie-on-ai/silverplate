@@ -3,8 +3,19 @@
 
 pub mod fake_gitlab;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// `rel`, written with `/`, as this system prints a path: `\\` between parts on Windows.
+pub fn native(rel: &str) -> String {
+    rel.replace('/', std::path::MAIN_SEPARATOR_STR)
+}
+
+/// `base` joined with `rel` part by part, as silverplate joins a path a list file names, so
+/// the printed path has one kind of separator on Windows too.
+pub fn at(base: &Path, rel: &str) -> PathBuf {
+    rel.split('/').fold(base.to_path_buf(), |path, part| path.join(part))
+}
 
 /// The Unix time in seconds.
 pub fn now_epoch() -> u64 {
@@ -103,4 +114,22 @@ fn write_script(path: &std::path::Path, body: &str) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::write(path, body).unwrap();
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// Start `command`, trying again while Linux says "Text file busy": a program file just copied can
+/// stay open for writing for a moment in a process another test is starting at the same time.
+#[allow(dead_code)]
+pub fn spawn_retrying(command: &mut std::process::Command) -> std::process::Child {
+    let start = std::time::Instant::now();
+    loop {
+        match command.spawn() {
+            Err(e)
+                if e.kind() == std::io::ErrorKind::ExecutableFileBusy
+                    && start.elapsed() < std::time::Duration::from_secs(10) =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            other => return other.unwrap(),
+        }
+    }
 }

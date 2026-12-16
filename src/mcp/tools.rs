@@ -1076,7 +1076,7 @@ fn read_file(path: &str) -> Result<(String, String, Option<PathBuf>), String> {
     // `a/other/../plain` would visit `a/other`, a folder the file is not in.
     let project_dir = Path::new(path)
         .parent()
-        .and_then(|dir| std::fs::canonicalize(dir).ok())
+        .and_then(|dir| crate::lists::canonical(dir).ok())
         .and_then(|dir| find_project_root(&dir));
     Ok((name, text, project_dir))
 }

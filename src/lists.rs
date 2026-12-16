@@ -540,7 +540,7 @@ fn load_pack(
     }
     let mut count = 0;
     for list in &pack.lists {
-        let terms = load_csv(&dir.join(list))?;
+        let terms = load_csv(&join_rel(dir, list))?;
         count += terms.len();
         let terms = terms.for_audience(acc.audience);
         acc.overlay(terms, label);
@@ -566,7 +566,7 @@ fn load_pack(
     }
     // Every declared guide is read, so a broken file is an error for every audience.
     let read_guide = |name: &Option<String>| -> Result<Option<String>, ListError> {
-        name.as_ref().map(|n| read_text(&dir.join(n))).transpose()
+        name.as_ref().map(|n| read_text(&join_rel(dir, n))).transpose()
     };
     let general = read_guide(&pack.guide)?;
     let management = read_guide(&pack.management_guide)?;
@@ -579,7 +579,7 @@ fn load_pack(
     if let Some(history) = read_guide(&pack.history)? {
         if history.trim().is_empty() {
             // A blank file would print a "Correction history" heading with nothing under it.
-            let file = dir.join(pack.history.as_deref().unwrap_or_default());
+            let file = join_rel(dir, pack.history.as_deref().unwrap_or_default());
             acc.warnings
                 .push(format!("{}: the history file is empty", file.display()));
         } else {
@@ -682,7 +682,7 @@ pub fn named_packs(config_dir: &Path) -> Result<Vec<NamedPack>, ListError> {
         named_entries(&path, &config.default_packs, &config.named_packs)?
             .into_iter()
             .map(|(id, value)| {
-                let dir = config_dir.join(value);
+                let dir = join_rel(config_dir, &value);
                 let (name, register, language) =
                     match read_toml::<PackFile>(&dir.join("pack.toml"), &[], None) {
                         Ok(pack) => (
@@ -752,7 +752,7 @@ pub(crate) fn public_packs(config_dir: &Path) -> Vec<PublicPack> {
         .chain(config.named_packs.iter())
         .enumerate()
     {
-        let dir = config_dir.join(value);
+        let dir = join_rel(config_dir, value);
         let Ok(pack) = read_toml::<PackFile>(&dir.join("pack.toml"), &[], None) else {
             continue;
         };
@@ -1017,7 +1017,7 @@ fn load_layer(opts: &ListOptions, reader: Option<ReaderLayer>) -> Result<Loaded,
             ));
         }
         for pack in &config.default_packs {
-            let dir = opts.config_dir.join(pack);
+            let dir = join_rel(&opts.config_dir, pack);
             let label = folder_name(&dir);
             load_pack(&dir, &mut acc, PackKind::Default, opts.language, &label)?;
         }
@@ -1027,7 +1027,7 @@ fn load_layer(opts: &ListOptions, reader: Option<ReaderLayer>) -> Result<Loaded,
 
     if let (Some(project), Some(dir)) = (&project, &opts.project_dir) {
         for pack in &project.packs {
-            let pack_dir = dir.join(pack);
+            let pack_dir = join_rel(dir, pack);
             let label = folder_name(&pack_dir);
             load_pack(
                 &pack_dir,
@@ -1038,7 +1038,7 @@ fn load_layer(opts: &ListOptions, reader: Option<ReaderLayer>) -> Result<Loaded,
             )?;
         }
         for list in &project.terms {
-            let terms = load_csv(&dir.join(list))?.for_audience(acc.audience);
+            let terms = load_csv(&join_rel(dir, list))?.for_audience(acc.audience);
             acc.overlay(terms, "project");
         }
     }
@@ -1206,6 +1206,39 @@ const PACK_PATH_KEYS: &[&str] = &[
     "history",
 ];
 
+/// `fs::canonicalize`, but on Windows without the `\\?\` prefix it puts before a drive
+/// letter, so a path in a message reads as the user would write it.
+pub(crate) fn canonical(path: &Path) -> std::io::Result<PathBuf> {
+    let full = fs::canonicalize(path)?;
+    if cfg!(windows) {
+        if let Some(rest) = full.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+            if rest.as_bytes().get(1) == Some(&b':') {
+                return Ok(PathBuf::from(rest));
+            }
+        }
+    }
+    Ok(full)
+}
+
+/// Whether `e`, from a `try_lock_*` call, means another holder has the lock. Unix says
+/// `WouldBlock`; Windows says "lock violation" (os error 33), which is not `WouldBlock`.
+pub(crate) fn lock_is_busy(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::WouldBlock
+        || e.raw_os_error() == fs2::lock_contended_error().raw_os_error()
+}
+
+/// `base` joined with `rel`, a path as a list file writes it: each `/`-separated part is
+/// joined on its own, so a printed path has one kind of separator on Windows too. An
+/// absolute `rel` is joined as given, as `Path::join` does.
+pub(crate) fn join_rel(base: &Path, rel: &str) -> PathBuf {
+    if Path::new(rel).is_absolute() {
+        return base.join(rel);
+    }
+    rel.split('/')
+        .filter(|part| !part.is_empty())
+        .fold(base.to_path_buf(), |path, part| path.join(part))
+}
+
 /// A path named in a config folder stays in it: every part a plain name, so not
 /// absolute (a root or a drive is not a plain name), no `.` and no `..`.
 fn stays_in_folder(value: &str) -> bool {
@@ -1242,7 +1275,7 @@ fn paths_outside(config_dir: &Path, reader_ids: &[String]) -> Vec<String> {
         for key in ["default_packs", "named_packs"] {
             for value in string_values(&t, key) {
                 if stays_in_folder(value) {
-                    pack_dirs.push(config_dir.join(value));
+                    pack_dirs.push(join_rel(config_dir, value));
                 } else {
                     problems.push(outside(&config, key, value));
                 }
@@ -1377,6 +1410,11 @@ mod tests {
     use std::fs;
     use tempfile::TempDir;
 
+    /// `rel`, written with `/`, as this system prints a path: `\\` between parts on Windows.
+    fn native(rel: &str) -> String {
+        rel.replace('/', std::path::MAIN_SEPARATOR_STR)
+    }
+
     const DEMO_CSV: &str = "term,regex,gloss,action\n플릿,,전장비,replace\n커밋,,,explain\n";
 
     fn write(path: &Path, text: &str) {
@@ -1393,10 +1431,10 @@ mod tests {
             "default_packs = [\"packs/demo\"]\n",
         );
         write(
-            &cfg.join("packs/demo/pack.toml"),
+            &join_rel(&cfg, "packs/demo/pack.toml"),
             "name = \"demo\"\nlists = [\"terms.csv\"]\ngreeting = \"hello!\"\nfarewell = \"bye!\"\n",
         );
-        write(&cfg.join("packs/demo/terms.csv"), DEMO_CSV);
+        write(&join_rel(&cfg, "packs/demo/terms.csv"), DEMO_CSV);
         (tmp, cfg)
     }
 
@@ -1432,7 +1470,7 @@ mod tests {
 
     /// Writes the own pack `cfg/personal/packs/<id>/`: its `pack.toml` and `terms.csv`.
     fn own(cfg: &Path, id: &str, name: &str, csv: &str) {
-        let dir = cfg.join("personal/packs").join(id);
+        let dir = join_rel(cfg, "personal/packs").join(id);
         write(
             &dir.join("pack.toml"),
             &format!("name = \"{id}\"\ndisplay_name = \"{name}\"\nlists = [\"terms.csv\"]\n"),
@@ -1448,11 +1486,11 @@ mod tests {
             "default_packs = [\"packs/demo\"]\nnamed_packs = [\"packs/public\"]\n",
         );
         write(
-            &cfg.join("packs/public/pack.toml"),
+            &join_rel(&cfg, "packs/public/pack.toml"),
             "name = \"public\"\nlists = [\"terms.csv\"]\n",
         );
         write(
-            &cfg.join("packs/public/terms.csv"),
+            &join_rel(&cfg, "packs/public/terms.csv"),
             "term,regex,gloss,action\n레버리지,,활용,replace\n",
         );
         (t, cfg)
@@ -1469,7 +1507,7 @@ mod tests {
     fn public_key_is_known() {
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("packs/demo/pack.toml"),
+            &join_rel(&cfg, "packs/demo/pack.toml"),
             "name = \"demo\"\nlists = [\"terms.csv\"]\npublic = true\n",
         );
         let l = load(&opts(&cfg)).unwrap();
@@ -1491,7 +1529,7 @@ mod tests {
         let found = public_packs(cfg);
         assert_eq!(found.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["a", "c"]);
         assert_eq!(found[0].lists, ["terms.csv", "more.csv"]);
-        assert_eq!(found[1].dir, cfg.join("packs/c"));
+        assert_eq!(found[1].dir, join_rel(cfg, "packs/c"));
     }
 
     #[test]
@@ -1507,7 +1545,7 @@ mod tests {
         let found = public_packs(cfg);
         assert_eq!(found.len(), 1);
         assert!(found[0].default);
-        assert_eq!(found[0].dir, cfg.join("packs/a"));
+        assert_eq!(found[0].dir, join_rel(cfg, "packs/a"));
     }
 
     #[test]
@@ -1515,7 +1553,7 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let cfg = tmp.path();
         write(&cfg.join("config.toml"), "default_packs = [\"packs/a\", \"packs/gone\"]\n");
-        write(&cfg.join("packs/a/pack.toml"), "this is not toml [");
+        write(&join_rel(cfg, "packs/a/pack.toml"), "this is not toml [");
         assert!(public_packs(cfg).is_empty());
         assert!(public_packs(&cfg.join("nowhere")).is_empty());
     }
@@ -1524,9 +1562,9 @@ mod tests {
     fn own_packs_are_found_by_reading_their_folder() {
         let (_t, cfg) = demo_config();
         own(&cfg, "blog", "블로그", "term,regex,gloss,action,source\n플릿,,,keep,t\n");
-        write(&cfg.join("personal/packs/Bad Id/pack.toml"), "name = \"x\"\nlists = []\n");
-        fs::create_dir_all(cfg.join("personal/packs/empty")).unwrap(); // no pack.toml
-        let found = own_packs(&cfg.join("personal/packs")).unwrap();
+        write(&join_rel(&cfg, "personal/packs/Bad Id/pack.toml"), "name = \"x\"\nlists = []\n");
+        fs::create_dir_all(join_rel(&cfg, "personal/packs/empty")).unwrap(); // no pack.toml
+        let found = own_packs(&join_rel(&cfg, "personal/packs")).unwrap();
         assert_eq!(
             found.iter().map(|p| (p.id.as_str(), p.name.as_str())).collect::<Vec<_>>(),
             [("blog", "블로그")]
@@ -1539,7 +1577,7 @@ mod tests {
         // demo: 플릿 → 전장비 (replace). personal: 플릿 → 장비 (replace). blog: 플릿 keep.
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("personal/terms.csv"),
+            &join_rel(&cfg, "personal/terms.csv"),
             "term,regex,gloss,action,source\n플릿,,장비,replace,t\n",
         );
         own(&cfg, "blog", "블로그", "term,regex,gloss,action,source\n플릿,,,keep,t\n");
@@ -1645,7 +1683,7 @@ mod tests {
     fn an_own_pack_keeps_its_rows_in_terms_csv_only() {
         // A pack made by hand that names another file: only terms.csv is read, with a warning.
         let (_t, cfg) = demo_config();
-        let dir = cfg.join("personal/packs/hand");
+        let dir = join_rel(&cfg, "personal/packs/hand");
         write(
             &dir.join("pack.toml"),
             "name = \"hand\"\nlists = [\"words.csv\", \"terms.csv\"]\n",
@@ -1713,41 +1751,41 @@ mod tests {
     fn a_missing_pack_a_broken_pack_toml_and_an_empty_pack_are_errors() {
         // missing pack folder
         let (_t, cfg) = demo_config();
-        fs::remove_dir_all(cfg.join("packs/demo")).unwrap();
+        fs::remove_dir_all(join_rel(&cfg, "packs/demo")).unwrap();
         let e = err(load(&opts(&cfg)));
-        assert!(e.contains("packs/demo"), "{e}");
+        assert!(e.contains(&native("packs/demo")), "{e}");
 
         // broken pack.toml (missing required `lists`)
         let (_t, cfg) = demo_config();
-        write(&cfg.join("packs/demo/pack.toml"), "name = \"demo\"\n");
+        write(&join_rel(&cfg, "packs/demo/pack.toml"), "name = \"demo\"\n");
         let e = err(load(&opts(&cfg)));
-        assert!(e.contains("packs/demo"), "{e}");
+        assert!(e.contains(&native("packs/demo")), "{e}");
         assert!(e.contains("pack.toml"), "{e}");
 
         // empty pack
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("packs/demo/terms.csv"),
+            &join_rel(&cfg, "packs/demo/terms.csv"),
             "term,regex,gloss,action\n",
         );
         let e = err(load(&opts(&cfg)));
-        assert!(e.contains("packs/demo"), "{e}");
+        assert!(e.contains(&native("packs/demo")), "{e}");
     }
 
     #[test]
     fn a_pack_folder_without_pack_toml_is_an_error_naming_the_path() {
         let (_t, cfg) = demo_config();
-        fs::remove_file(cfg.join("packs/demo/pack.toml")).unwrap();
+        fs::remove_file(join_rel(&cfg, "packs/demo/pack.toml")).unwrap();
         let e = err(load(&opts(&cfg)));
-        assert!(e.contains("packs/demo/pack.toml"), "{e}");
+        assert!(e.contains(&native("packs/demo/pack.toml")), "{e}");
     }
 
     #[test]
     fn a_listed_csv_that_does_not_exist_is_an_error_naming_it() {
         let (_t, cfg) = demo_config();
-        fs::remove_file(cfg.join("packs/demo/terms.csv")).unwrap();
+        fs::remove_file(join_rel(&cfg, "packs/demo/terms.csv")).unwrap();
         let e = err(load(&opts(&cfg)));
-        assert!(e.contains("packs/demo/terms.csv"), "{e}");
+        assert!(e.contains(&native("packs/demo/terms.csv")), "{e}");
     }
 
     #[test]
@@ -1784,11 +1822,11 @@ mod tests {
             "packs = [\"../team\"]\nterms = [\"glossary.csv\"]\n",
         );
         write(
-            &t.path().join("team/pack.toml"),
+            &join_rel(t.path(), "team/pack.toml"),
             "name = \"team\"\nlists = [\"t.csv\"]\n",
         );
         write(
-            &t.path().join("team/t.csv"),
+            &join_rel(t.path(), "team/t.csv"),
             "term,regex,gloss,action\nBH-FDR,,,explain\n",
         );
         write(
@@ -1820,7 +1858,7 @@ mod tests {
             "default_packs = [\"packs/demo\"]\nextra = 1\n",
         );
         write(
-            &cfg.join("packs/demo/pack.toml"),
+            &join_rel(&cfg, "packs/demo/pack.toml"),
             "name = \"demo\"\nlists = [\"terms.csv\"]\nprofile = \"x\"\n",
         );
         let proj = t.path().join("proj");
@@ -1841,7 +1879,7 @@ mod tests {
                 ),
                 format!(
                     "{}: unknown key `profile` ignored",
-                    cfg.join("packs/demo/pack.toml").display()
+                    join_rel(&cfg, "packs/demo/pack.toml").display()
                 ),
             ]
         );
@@ -1851,12 +1889,12 @@ mod tests {
     fn a_reader_history_is_loaded_with_the_reader() {
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("readers/technology-leader/pack.toml"),
+            &join_rel(&cfg, "readers/technology-leader/pack.toml"),
             "name = \"technology-leader\"\nlists = []\nguide = \"guide.md\"\nhistory = \"history.md\"\n",
         );
-        write(&cfg.join("readers/technology-leader/guide.md"), "C");
+        write(&join_rel(&cfg, "readers/technology-leader/guide.md"), "C");
         write(
-            &cfg.join("readers/technology-leader/history.md"),
+            &join_rel(&cfg, "readers/technology-leader/history.md"),
             "- 2026-11-11 · fixed",
         );
         let mut o = opts(&cfg);
@@ -1871,11 +1909,11 @@ mod tests {
     fn a_blank_history_warns_and_is_left_out() {
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("readers/technology-leader/pack.toml"),
+            &join_rel(&cfg, "readers/technology-leader/pack.toml"),
             "name = \"technology-leader\"\nlists = []\nguide = \"guide.md\"\nhistory = \"history.md\"\n",
         );
-        write(&cfg.join("readers/technology-leader/guide.md"), "C");
-        write(&cfg.join("readers/technology-leader/history.md"), " \n\n");
+        write(&join_rel(&cfg, "readers/technology-leader/guide.md"), "C");
+        write(&join_rel(&cfg, "readers/technology-leader/history.md"), " \n\n");
         let mut o = opts(&cfg);
         o.reader = Some("technology-leader".into());
         let l = load(&o).unwrap();
@@ -1884,7 +1922,7 @@ mod tests {
             l.warnings,
             [format!(
                 "{}: the history file is empty",
-                cfg.join("readers/technology-leader/history.md").display()
+                join_rel(&cfg, "readers/technology-leader/history.md").display()
             )]
         );
     }
@@ -1893,13 +1931,13 @@ mod tests {
     fn history_in_a_pack_that_is_not_a_reader_is_an_error() {
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("packs/demo/pack.toml"),
+            &join_rel(&cfg, "packs/demo/pack.toml"),
             "name = \"demo\"\nlists = [\"terms.csv\"]\nhistory = \"history.md\"\n",
         );
-        write(&cfg.join("packs/demo/history.md"), "H");
+        write(&join_rel(&cfg, "packs/demo/history.md"), "H");
         let e = err(load(&opts(&cfg)));
         assert!(
-            e.contains("packs/demo/pack.toml: history is read only in a reader's pack.toml"),
+            e.contains(&native("packs/demo/pack.toml: history is read only in a reader's pack.toml")),
             "{e}"
         );
     }
@@ -1908,24 +1946,24 @@ mod tests {
     fn a_missing_history_file_is_an_error_naming_it() {
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("readers/technology-leader/pack.toml"),
+            &join_rel(&cfg, "readers/technology-leader/pack.toml"),
             "name = \"technology-leader\"\nlists = []\nguide = \"guide.md\"\nhistory = \"history.md\"\n",
         );
-        write(&cfg.join("readers/technology-leader/guide.md"), "C");
+        write(&join_rel(&cfg, "readers/technology-leader/guide.md"), "C");
         let mut o = opts(&cfg);
         o.reader = Some("technology-leader".into());
         let e = err(load(&o));
-        assert!(e.contains("readers/technology-leader/history.md"), "{e}");
+        assert!(e.contains(&native("readers/technology-leader/history.md")), "{e}");
     }
 
     #[test]
     fn a_misspelt_guide_key_in_a_reader_pack_warns() {
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("readers/it-reader/pack.toml"),
+            &join_rel(&cfg, "readers/it-reader/pack.toml"),
             "name = \"it-reader\"\nlists = []\nguide = \"guide.md\"\nmanagment_guide = \"m.md\"\n",
         );
-        write(&cfg.join("readers/it-reader/guide.md"), "C");
+        write(&join_rel(&cfg, "readers/it-reader/guide.md"), "C");
         let mut o = opts(&cfg);
         o.reader = Some("it-reader".into());
         let l = load(&o).unwrap();
@@ -1933,7 +1971,7 @@ mod tests {
             l.warnings,
             [format!(
                 "{}: unknown key `managment_guide` ignored",
-                cfg.join("readers/it-reader/pack.toml").display()
+                join_rel(&cfg, "readers/it-reader/pack.toml").display()
             )]
         );
     }
@@ -1947,11 +1985,11 @@ mod tests {
             "packs = [\"pk\"]\nterms = [\"g.csv\"]\n",
         );
         write(
-            &proj.join("pk/pack.toml"),
+            &join_rel(&proj, "pk/pack.toml"),
             "name = \"pk\"\nlists = [\"a.csv\"]\n",
         );
         write(
-            &proj.join("pk/a.csv"),
+            &join_rel(&proj, "pk/a.csv"),
             "term,regex,gloss,action\nB,,,explain\n",
         );
         write(
@@ -1979,15 +2017,15 @@ mod tests {
             &cfg.join("config.toml"),
             "default_packs = [\"packs/a\", \"packs/b\"]\nnamed_packs = [\"packs/n\"]\n",
         );
-        write(&cfg.join("packs/a/pack.toml"), "name = \"a\"\nlists = [\"t.csv\"]\n");
-        write(&cfg.join("packs/a/t.csv"), &csv("x"));
-        write(&cfg.join("packs/b/pack.toml"), "name = \"b\"\nlists = [\"t.csv\"]\n");
+        write(&join_rel(&cfg, "packs/a/pack.toml"), "name = \"a\"\nlists = [\"t.csv\"]\n");
+        write(&join_rel(&cfg, "packs/a/t.csv"), &csv("x"));
+        write(&join_rel(&cfg, "packs/b/pack.toml"), "name = \"b\"\nlists = [\"t.csv\"]\n");
         write(
-            &cfg.join("packs/b/t.csv"),
+            &join_rel(&cfg, "packs/b/t.csv"),
             "term,regex,gloss,action\nx,,,explain\ny,,,explain\n",
         );
-        write(&cfg.join("packs/n/pack.toml"), "name = \"n\"\nlists = [\"t.csv\"]\n");
-        write(&cfg.join("packs/n/t.csv"), &csv("w"));
+        write(&join_rel(&cfg, "packs/n/pack.toml"), "name = \"n\"\nlists = [\"t.csv\"]\n");
+        write(&join_rel(&cfg, "packs/n/t.csv"), &csv("w"));
         reader(&cfg, "r", "name = \"r\"\nlists = [\"terms.csv\"]\n", &csv("z"));
         let proj = t.path().join("proj");
         write(&proj.join(".jargon-terms.csv"), &csv("v"));
@@ -2064,11 +2102,11 @@ mod tests {
     fn the_project_root_is_the_nearest_marked_folder() {
         let tmp = TempDir::new().unwrap();
         let root = tmp.path().join("a");
-        let deep = root.join("b/c");
+        let deep = join_rel(&root, "b/c");
         fs::create_dir_all(&deep).unwrap();
         write(&root.join(".jargon-terms.csv"), "term,regex,gloss,action\n");
         assert_eq!(find_project_root(&deep), Some(root.clone()));
-        write(&root.join("b/.silverplate.toml"), "");
+        write(&join_rel(&root, "b/.silverplate.toml"), "");
         assert_eq!(find_project_root(&deep), Some(root.join("b")));
         assert_eq!(find_project_root(&root.join("b")), Some(root.join("b")));
     }
@@ -2104,15 +2142,15 @@ mod tests {
             "default_packs = [\"packs/plain\", \"packs/demo\", \"packs/late\"]\n",
         );
         write(
-            &cfg.join("packs/plain/pack.toml"),
+            &join_rel(&cfg, "packs/plain/pack.toml"),
             "name = \"plain\"\nlists = [\"t.csv\"]\n",
         );
-        write(&cfg.join("packs/plain/t.csv"), DEMO_CSV);
+        write(&join_rel(&cfg, "packs/plain/t.csv"), DEMO_CSV);
         write(
-            &cfg.join("packs/late/pack.toml"),
+            &join_rel(&cfg, "packs/late/pack.toml"),
             "name = \"late\"\nlists = [\"t.csv\"]\ngreeting = \"late hi\"\nfarewell = \"late bye\"\n",
         );
-        write(&cfg.join("packs/late/t.csv"), DEMO_CSV);
+        write(&join_rel(&cfg, "packs/late/t.csv"), DEMO_CSV);
         let l = load(&opts(&cfg)).unwrap();
         assert_eq!(l.greeting.as_deref(), Some("hello!"));
         assert_eq!(l.farewell.as_deref(), Some("bye!"));
@@ -2126,7 +2164,7 @@ mod tests {
         let mut o = opts(&cfg);
         o.project_dir = Some(proj);
         let e = err(load(&o));
-        assert!(e.contains("proj/.silverplate.toml"), "{e}");
+        assert!(e.contains(&native("proj/.silverplate.toml")), "{e}");
     }
 
     #[test]
@@ -2212,7 +2250,7 @@ mod tests {
             "name = \"it-reader\"\nlists = [\"terms.csv\"]\n",
             DEMO_CSV,
         );
-        assert!(cfg.join("readers/../packs/demo/pack.toml").is_file());
+        assert!(join_rel(&cfg, "readers/../packs/demo/pack.toml").is_file());
         for id in ["../packs/demo", "a/b", "", ".", "..", "IT reader", "-x"] {
             let mut o = opts(&cfg);
             o.reader = Some(id.into());
@@ -2226,17 +2264,17 @@ mod tests {
     fn guides_load_in_layer_order() {
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("packs/demo/pack.toml"),
+            &join_rel(&cfg, "packs/demo/pack.toml"),
             "name = \"demo\"\nlists = [\"terms.csv\"]\nguide = \"guide.md\"\n",
         );
-        write(&cfg.join("packs/demo/guide.md"), "pack guide");
+        write(&join_rel(&cfg, "packs/demo/guide.md"), "pack guide");
         reader(
             &cfg,
             "it-reader",
             "name = \"it-reader\"\nlists = [\"terms.csv\"]\nguide = \"guide.md\"\n",
             DEMO_CSV,
         );
-        write(&cfg.join("readers/it-reader/guide.md"), "reader guide");
+        write(&join_rel(&cfg, "readers/it-reader/guide.md"), "reader guide");
         let mut o = opts(&cfg);
         o.reader = Some("it-reader".into());
         let l = load(&o).unwrap();
@@ -2247,13 +2285,13 @@ mod tests {
     fn guided_config() -> (TempDir, PathBuf) {
         let (t, cfg) = demo_config();
         write(
-            &cfg.join("packs/demo/pack.toml"),
+            &join_rel(&cfg, "packs/demo/pack.toml"),
             "name = \"demo\"\nlists = [\"terms.csv\"]\nguide = \"guide.md\"\n\
              management_guide = \"m.md\"\nengineer_guide = \"e.md\"\n",
         );
-        write(&cfg.join("packs/demo/guide.md"), "A");
-        write(&cfg.join("packs/demo/m.md"), "M");
-        write(&cfg.join("packs/demo/e.md"), "E");
+        write(&join_rel(&cfg, "packs/demo/guide.md"), "A");
+        write(&join_rel(&cfg, "packs/demo/m.md"), "M");
+        write(&join_rel(&cfg, "packs/demo/e.md"), "E");
         (t, cfg)
     }
 
@@ -2268,7 +2306,7 @@ mod tests {
             "name = \"it-reader\"\nlists = [\"terms.csv\"]\nguide = \"guide.md\"\n",
             DEMO_CSV,
         );
-        write(&cfg.join("readers/it-reader/guide.md"), "C");
+        write(&join_rel(&cfg, "readers/it-reader/guide.md"), "C");
         let mut o = opts(&cfg);
         o.reader = Some("it-reader".into());
         assert_eq!(load(&o).unwrap().guides, ["A", "M", "C"]);
@@ -2280,7 +2318,7 @@ mod tests {
              audience = \"engineer\"\n",
             DEMO_CSV,
         );
-        write(&cfg.join("readers/process-engineer/guide.md"), "R");
+        write(&join_rel(&cfg, "readers/process-engineer/guide.md"), "R");
         o.reader = Some("process-engineer".into());
         assert_eq!(load(&o).unwrap().guides, ["A", "E", "R"]);
     }
@@ -2289,11 +2327,11 @@ mod tests {
     fn every_declared_guide_must_exist() {
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("packs/demo/pack.toml"),
+            &join_rel(&cfg, "packs/demo/pack.toml"),
             "name = \"demo\"\nlists = [\"terms.csv\"]\nengineer_guide = \"e.md\"\n",
         );
         let e = err(load(&opts(&cfg)));
-        assert!(e.contains("packs/demo/e.md"), "{e}");
+        assert!(e.contains(&native("packs/demo/e.md")), "{e}");
     }
 
     #[test]
@@ -2305,15 +2343,15 @@ mod tests {
             "default_packs = [\"packs/base\", \"packs/demo\"]\n",
         );
         write(
-            &cfg.join("packs/base/pack.toml"),
+            &join_rel(&cfg, "packs/base/pack.toml"),
             "name = \"base\"\nlists = []\nguide = \"guide.md\"\n",
         );
-        write(&cfg.join("packs/base/guide.md"), "B");
+        write(&join_rel(&cfg, "packs/base/guide.md"), "B");
         write(
-            &cfg.join("readers/it-reader/pack.toml"),
+            &join_rel(&cfg, "readers/it-reader/pack.toml"),
             "name = \"it-reader\"\nlists = []\nguide = \"guide.md\"\n",
         );
-        write(&cfg.join("readers/it-reader/guide.md"), "C");
+        write(&join_rel(&cfg, "readers/it-reader/guide.md"), "C");
         let mut o = opts(&cfg);
         o.reader = Some("it-reader".into());
         let l = load(&o).unwrap();
@@ -2325,7 +2363,7 @@ mod tests {
     fn a_pack_with_no_rows_and_no_guide_is_an_error() {
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("packs/demo/pack.toml"),
+            &join_rel(&cfg, "packs/demo/pack.toml"),
             "name = \"demo\"\nlists = []\n",
         );
         let e = err(load(&opts(&cfg)));
@@ -2336,16 +2374,16 @@ mod tests {
     fn a_pack_that_names_lists_and_loads_no_rows_is_an_error_even_with_a_guide() {
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("packs/demo/pack.toml"),
+            &join_rel(&cfg, "packs/demo/pack.toml"),
             "name = \"demo\"\nlists = [\"terms.csv\"]\nguide = \"guide.md\"\n",
         );
-        write(&cfg.join("packs/demo/guide.md"), "G");
+        write(&join_rel(&cfg, "packs/demo/guide.md"), "G");
         write(
-            &cfg.join("packs/demo/terms.csv"),
+            &join_rel(&cfg, "packs/demo/terms.csv"),
             "term,regex,gloss,action\n",
         );
         let e = err(load(&opts(&cfg)));
-        assert!(e.contains("packs/demo: pack loads no terms"), "{e}");
+        assert!(e.contains(&native("packs/demo: pack loads no terms")), "{e}");
         assert!(!e.contains("and no guide"), "{e}");
     }
 
@@ -2389,19 +2427,19 @@ mod tests {
             DEMO_CSV,
         );
         let e = readers(&cfg).unwrap_err().0;
-        assert!(e.contains("readers/x/pack.toml"), "{e}");
+        assert!(e.contains(&native("readers/x/pack.toml")), "{e}");
         assert!(e.contains("audience must be management or engineer"), "{e}");
         let mut o = opts(&cfg);
         o.reader = Some("x".into());
         let e = err(load(&o));
-        assert!(e.contains("readers/x/pack.toml"), "{e}");
+        assert!(e.contains(&native("readers/x/pack.toml")), "{e}");
         assert!(e.contains("audience must be management or engineer"), "{e}");
     }
 
     #[test]
     fn an_engineer_reader_drops_management_rows() {
         let (_t, cfg) = demo_config();
-        write(&cfg.join("packs/demo/terms.csv"), AUDIENCE_CSV);
+        write(&join_rel(&cfg, "packs/demo/terms.csv"), AUDIENCE_CSV);
         reader(
             &cfg,
             "developer",
@@ -2418,7 +2456,7 @@ mod tests {
     fn a_later_management_row_does_not_erase_an_earlier_row_for_engineers() {
         let (t, cfg) = demo_config();
         write(
-            &cfg.join("packs/demo/terms.csv"),
+            &join_rel(&cfg, "packs/demo/terms.csv"),
             "term,regex,gloss,action,audience\n플릿,,전장비,replace,\n",
         );
         let extra = t.path().join("extra.csv");
@@ -2456,11 +2494,11 @@ mod tests {
             "default_packs = [\"packs/demo\", \"packs/mgmt\"]\n",
         );
         write(
-            &cfg.join("packs/mgmt/pack.toml"),
+            &join_rel(&cfg, "packs/mgmt/pack.toml"),
             "name = \"mgmt\"\nlists = [\"t.csv\"]\n",
         );
         write(
-            &cfg.join("packs/mgmt/t.csv"),
+            &join_rel(&cfg, "packs/mgmt/t.csv"),
             "term,regex,gloss,action,audience\nKPI,,,explain,management\n",
         );
         reader(
@@ -2479,11 +2517,11 @@ mod tests {
     fn audience_in_a_pack_that_is_not_a_reader_is_an_error() {
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("packs/demo/pack.toml"),
+            &join_rel(&cfg, "packs/demo/pack.toml"),
             "name = \"demo\"\nlists = [\"terms.csv\"]\naudience = \"engineer\"\n",
         );
         let e = err(load(&opts(&cfg)));
-        assert!(e.contains("packs/demo/pack.toml"), "{e}");
+        assert!(e.contains(&native("packs/demo/pack.toml")), "{e}");
         assert!(
             e.contains("audience is read only in a reader's pack.toml"),
             "{e}"
@@ -2494,11 +2532,11 @@ mod tests {
     fn a_missing_guide_is_an_error_naming_it() {
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("packs/demo/pack.toml"),
+            &join_rel(&cfg, "packs/demo/pack.toml"),
             "name = \"demo\"\nlists = [\"terms.csv\"]\nguide = \"guide.md\"\n",
         );
         let e = err(load(&opts(&cfg)));
-        assert!(e.contains("packs/demo/guide.md"), "{e}");
+        assert!(e.contains(&native("packs/demo/guide.md")), "{e}");
     }
 
     #[test]
@@ -2533,7 +2571,7 @@ mod tests {
         let p = verify_config(&cfg);
         assert!(!p.is_empty());
         assert!(
-            p.iter().any(|m| m.contains("readers/boss/pack.toml")),
+            p.iter().any(|m| m.contains(&native("readers/boss/pack.toml"))),
             "{p:?}"
         );
     }
@@ -2542,11 +2580,11 @@ mod tests {
     fn a_missing_guide_is_found() {
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("packs/demo/pack.toml"),
+            &join_rel(&cfg, "packs/demo/pack.toml"),
             "name = \"demo\"\nlists = [\"terms.csv\"]\nguide = \"guide.md\"\n",
         );
         let p = verify_config(&cfg);
-        assert!(p.iter().any(|m| m.contains("packs/demo/guide.md")), "{p:?}");
+        assert!(p.iter().any(|m| m.contains(&native("packs/demo/guide.md"))), "{p:?}");
     }
 
     #[test]
@@ -2567,11 +2605,11 @@ mod tests {
         let p = verify_config(&cfg);
         assert_eq!(p.len(), 2, "{p:?}");
         assert!(
-            p.iter().any(|m| m.contains("readers/alpha/gone.csv")),
+            p.iter().any(|m| m.contains(&native("readers/alpha/gone.csv"))),
             "{p:?}"
         );
         assert!(
-            p.iter().any(|m| m.contains("readers/beta/nope.md")),
+            p.iter().any(|m| m.contains(&native("readers/beta/nope.md"))),
             "{p:?}"
         );
     }
@@ -2594,16 +2632,16 @@ mod tests {
         let p = verify_config(&cfg);
         assert_eq!(p.len(), 2, "{p:?}");
         assert!(
-            p.iter().any(|m| m.contains("readers/boss/pack.toml")),
+            p.iter().any(|m| m.contains(&native("readers/boss/pack.toml"))),
             "{p:?}"
         );
-        assert!(p.iter().any(|m| m.contains("readers/dev/nope.md")), "{p:?}");
+        assert!(p.iter().any(|m| m.contains(&native("readers/dev/nope.md"))), "{p:?}");
     }
 
     #[test]
     fn a_reader_folder_without_pack_toml_is_not_a_problem() {
         let (_t, cfg) = demo_config();
-        fs::create_dir_all(cfg.join("readers/stray")).unwrap();
+        fs::create_dir_all(join_rel(&cfg, "readers/stray")).unwrap();
         assert_eq!(verify_config(&cfg), Vec::<String>::new());
     }
 
@@ -2612,10 +2650,10 @@ mod tests {
         write(&tmp.join("outside.md"), "a guide from elsewhere\n");
         write(&tmp.join("outside.csv"), DEMO_CSV);
         write(
-            &tmp.join("outside/pack.toml"),
+            &join_rel(tmp, "outside/pack.toml"),
             "name = \"o\"\nlists = [\"terms.csv\"]\n",
         );
-        write(&tmp.join("outside/terms.csv"), DEMO_CSV);
+        write(&join_rel(tmp, "outside/terms.csv"), DEMO_CSV);
         let abs = |name: &str| tmp.join(name).to_str().unwrap().to_string();
         (abs("outside.md"), abs("outside.csv"))
     }
@@ -2636,7 +2674,7 @@ mod tests {
             ),
             (
                 pack,
-                format!("name = \"demo\"\nlists = [\"terms.csv\"]\nguide = \"{md}\"\n"),
+                format!("name = \"demo\"\nlists = [\"terms.csv\"]\nguide = '{md}'\n"),
                 "guide",
             ),
             (
@@ -2654,7 +2692,7 @@ mod tests {
             ),
             (
                 reader_file,
-                format!("name = \"d\"\nlists = [\"{csv}\"]\n"),
+                format!("name = \"d\"\nlists = ['{csv}']\n"),
                 "lists",
             ),
             (
@@ -2677,14 +2715,14 @@ mod tests {
                 &cfg.join("config.toml"),
                 "default_packs = [\"packs/demo\"]\n",
             );
-            write(&cfg.join("packs/demo/terms.csv"), DEMO_CSV);
+            write(&join_rel(&cfg, "packs/demo/terms.csv"), DEMO_CSV);
             write(
                 &cfg.join(pack),
                 "name = \"demo\"\nlists = [\"terms.csv\"]\n",
             );
-            write(&cfg.join("readers/dev/terms.csv"), DEMO_CSV);
+            write(&join_rel(&cfg, "readers/dev/terms.csv"), DEMO_CSV);
             write(
-                &cfg.join("readers/dev/pack.toml"),
+                &join_rel(&cfg, "readers/dev/pack.toml"),
                 "name = \"d\"\nlists = [\"terms.csv\"]\n",
             );
             write(&cfg.join(file), &text);
@@ -2694,7 +2732,7 @@ mod tests {
             assert!(load(&own).is_ok(), "{file} {key}");
             let p = verify_config(&cfg);
             assert!(
-                p.iter().any(|m| m.contains(&format!("{file}: `{key}`"))),
+                p.iter().any(|m| m.contains(&format!("{}: `{key}`", native(file)))),
                 "{file} {key}: {p:?}"
             );
         }
@@ -2703,7 +2741,7 @@ mod tests {
             outside(cfg.parent().unwrap());
             write(
                 &cfg.join("config.toml"),
-                &format!("default_packs = [\"packs/demo\", \"{entry}\"]\n"),
+                &format!("default_packs = [\"packs/demo\", '{entry}']\n"),
             );
             assert!(load(&opts(&cfg)).is_ok(), "{entry}");
             let p = verify_config(&cfg);
@@ -2834,14 +2872,14 @@ mod tests {
         let (_t, cfg) = demo_config();
         with_named(&cfg, &["story"]);
         write(
-            &cfg.join("packs/story/pack.toml"),
+            &join_rel(&cfg, "packs/story/pack.toml"),
             "name = \"story\"\nlists = [\"terms.csv\"]\nguide = \"g.md\"\n",
         );
         write(
-            &cfg.join("packs/story/terms.csv"),
+            &join_rel(&cfg, "packs/story/terms.csv"),
             "term,regex,gloss,action\n플릿,,설비 전체,replace\n",
         );
-        write(&cfg.join("packs/story/g.md"), "S");
+        write(&join_rel(&cfg, "packs/story/g.md"), "S");
         let gloss = |o: &ListOptions| -> Vec<String> {
             let l = load(o).unwrap();
             assert!(l.warnings.is_empty(), "{:?}", l.warnings);
@@ -2859,15 +2897,15 @@ mod tests {
     fn a_chosen_pack_with_rows_and_no_guide_does_not_warn() {
         let (_t, cfg) = demo_config();
         with_named(&cfg, &["story"]);
-        write(&cfg.join("packs/story/pack.toml"), "name = \"story\"\nlists = [\"t.csv\"]\n");
-        write(&cfg.join("packs/story/t.csv"), "term,regex,gloss,action\n플릿,,B,replace\n");
+        write(&join_rel(&cfg, "packs/story/pack.toml"), "name = \"story\"\nlists = [\"t.csv\"]\n");
+        write(&join_rel(&cfg, "packs/story/t.csv"), "term,regex,gloss,action\n플릿,,B,replace\n");
         let l = load(&choose(&cfg, &["story"])).unwrap();
         assert!(l.chosen.is_empty(), "{:?}", l.chosen);
         assert!(l.warnings.is_empty(), "{:?}", l.warnings);
 
         // Rows only for the other audience load nothing for this one, so it still warns.
         write(
-            &cfg.join("packs/story/t.csv"),
+            &join_rel(&cfg, "packs/story/t.csv"),
             "term,regex,gloss,action,audience\n플릿,,B,replace,engineer\n",
         );
         let l = load(&choose(&cfg, &["story"])).unwrap();
@@ -2914,12 +2952,12 @@ mod tests {
     fn a_keep_row_silences_a_chosen_packs_row_inside_its_match() {
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("packs/demo/terms.csv"),
+            &join_rel(&cfg, "packs/demo/terms.csv"),
             &format!("{DEMO_CSV}웨이퍼 맵,,,keep\n"),
         );
         with_named(&cfg, &["story"]);
-        write(&cfg.join("packs/story/pack.toml"), "name = \"story\"\nlists = [\"t.csv\"]\n");
-        write(&cfg.join("packs/story/t.csv"), "term,regex,gloss,action\n맵,,지도,replace\n");
+        write(&join_rel(&cfg, "packs/story/pack.toml"), "name = \"story\"\nlists = [\"t.csv\"]\n");
+        write(&join_rel(&cfg, "packs/story/t.csv"), "term,regex,gloss,action\n맵,,지도,replace\n");
         let l = load(&choose(&cfg, &["story"])).unwrap();
         let found = |text: &str| {
             silverplate_core::check(text, silverplate_core::Format::Markdown, &l.terms)
@@ -2937,8 +2975,8 @@ mod tests {
         let (_t, cfg) = demo_config();
         with_named(&cfg, &["story"]);
         named_pack(&cfg, "story", "", &[]);
-        write(&cfg.join("packs/story/pack.toml"), "name = \"story\"\nlists = [\"t.csv\"]\n");
-        write(&cfg.join("packs/story/t.csv"), "term,regex,gloss,action\n플릿,,B,replace\n");
+        write(&join_rel(&cfg, "packs/story/pack.toml"), "name = \"story\"\nlists = [\"t.csv\"]\n");
+        write(&join_rel(&cfg, "packs/story/t.csv"), "term,regex,gloss,action\n플릿,,B,replace\n");
         // `reader` writes its list as `terms.csv`.
         reader(&cfg, "r", "name = \"r\"\nlists = [\"terms.csv\"]\n", "term,regex,gloss,action\n플릿,,A,replace\n");
         let mut o = choose(&cfg, &["story"]);
@@ -3012,7 +3050,7 @@ mod tests {
     #[test]
     fn register_outside_a_named_pack_is_an_error() {
         let (_t, cfg) = demo_config();
-        let demo = cfg.join("packs/demo/pack.toml");
+        let demo = join_rel(&cfg, "packs/demo/pack.toml");
         write(&demo, "name = \"demo\"\nlists = [\"terms.csv\"]\nregister = true\n");
         assert!(err(load(&opts(&cfg))).contains("register is read only in a pack chosen by name"));
         assert!(verify_config(&cfg).iter().any(|p| p.contains("register is read only")));
@@ -3022,7 +3060,7 @@ mod tests {
     fn greeting_in_a_named_pack_warns() {
         let (_t, cfg) = demo_config();
         write(
-            &cfg.join("packs/demo/pack.toml"),
+            &join_rel(&cfg, "packs/demo/pack.toml"),
             "name = \"demo\"\nlists = [\"terms.csv\"]\n",
         );
         with_named(&cfg, &["story"]);
@@ -3109,7 +3147,7 @@ mod tests {
             "name = \"story\"\nlists = [\"terms.csv\"]\nguide = \"r.md\"\n",
             DEMO_CSV,
         );
-        write(&cfg.join("readers/story/r.md"), "READER");
+        write(&join_rel(&cfg, "readers/story/r.md"), "READER");
 
         let l = load(&choose(&cfg, &["story"])).unwrap();
         assert_eq!(l.chosen[0].text, "PACK");
@@ -3156,15 +3194,15 @@ mod tests {
         with_named(&cfg, &["story"]);
         named_pack(&cfg, "story", "guide = \"g.md\"\n", &[]);
         let p = verify_config(&cfg);
-        assert!(p.iter().any(|m| m.contains("packs/story/g.md")), "{p:?}");
+        assert!(p.iter().any(|m| m.contains(&native("packs/story/g.md"))), "{p:?}");
 
         let (_t, cfg) = demo_config();
         with_named(&cfg, &["story"]);
         write(
-            &cfg.join("packs/story/pack.toml"),
+            &join_rel(&cfg, "packs/story/pack.toml"),
             "name = \"story\"\nlists = [\"terms.csv\"]\n",
         );
-        write(&cfg.join("packs/story/terms.csv"), DEMO_CSV);
+        write(&join_rel(&cfg, "packs/story/terms.csv"), DEMO_CSV);
         assert_eq!(verify_config(&cfg), Vec::<String>::new());
 
         let (_t, cfg) = demo_config();
@@ -3199,11 +3237,11 @@ mod tests {
         assert_eq!(listed[1].name, "other");
         assert_eq!(load(&choose(&cfg, &["story"])).unwrap().chosen.len(), 1);
         let e = err(load(&choose(&cfg, &["other"])));
-        assert!(e.contains("packs/other: pack folder not found"), "{e}");
+        assert!(e.contains(&native("packs/other: pack folder not found")), "{e}");
         let p = verify_config(&cfg);
         assert!(
             p.iter()
-                .any(|m| m.contains("packs/other: pack folder not found")),
+                .any(|m| m.contains(&native("packs/other: pack folder not found"))),
             "{p:?}"
         );
     }
@@ -3256,10 +3294,10 @@ mod tests {
     #[test]
     fn a_pack_in_the_other_language_is_left_out() {
         let (_t, cfg) = demo_config();
-        write(&cfg.join("packs/demo/pack.toml"), "name = \"demo\"\nlists = [\"terms.csv\"]\nlanguage = \"ko\"\n");
+        write(&join_rel(&cfg, "packs/demo/pack.toml"), "name = \"demo\"\nlists = [\"terms.csv\"]\nlanguage = \"ko\"\n");
         write(&cfg.join("config.toml"), "default_packs = [\"packs/demo\", \"packs/en\"]\n");
-        write(&cfg.join("packs/en/pack.toml"), "name = \"en\"\nlists = [\"t.csv\"]\nlanguage = \"en\"\n");
-        write(&cfg.join("packs/en/t.csv"), "term,regex,gloss,action\nutilize,,use,replace\n");
+        write(&join_rel(&cfg, "packs/en/pack.toml"), "name = \"en\"\nlists = [\"t.csv\"]\nlanguage = \"en\"\n");
+        write(&join_rel(&cfg, "packs/en/t.csv"), "term,regex,gloss,action\nutilize,,use,replace\n");
         let terms = |lang| {
             let mut o = opts(&cfg);
             o.language = lang;
@@ -3318,7 +3356,7 @@ mod tests {
     #[test]
     fn language_values_and_the_folder_choice() {
         let (_t, cfg) = demo_config();
-        write(&cfg.join("packs/demo/pack.toml"), "name = \"demo\"\nlists = [\"terms.csv\"]\nlanguage = \"fr\"\n");
+        write(&join_rel(&cfg, "packs/demo/pack.toml"), "name = \"demo\"\nlists = [\"terms.csv\"]\nlanguage = \"fr\"\n");
         assert!(err(load(&opts(&cfg))).contains("language must be ko or en"));
         let proj = cfg.parent().unwrap().join("proj");
         write(&proj.join(".silverplate.toml"), "language = \"en\"\nchosen_packs = [\"public\"]\n");
@@ -3336,12 +3374,12 @@ mod tests {
     fn a_bad_language_value_is_an_error_everywhere_it_is_read() {
         // A pack left out for language still has its value checked.
         let (_t, cfg) = demo_config();
-        write(&cfg.join("packs/demo/pack.toml"), "name = \"demo\"\nlists = [\"terms.csv\"]\nlanguage = \"fr\"\n");
+        write(&join_rel(&cfg, "packs/demo/pack.toml"), "name = \"demo\"\nlists = [\"terms.csv\"]\nlanguage = \"fr\"\n");
         let mut o = opts(&cfg);
         o.language = Some(Language::English);
         assert_eq!(
             err(load(&o)),
-            format!("{}: language must be ko or en", cfg.join("packs/demo/pack.toml").display())
+            format!("{}: language must be ko or en", join_rel(&cfg, "packs/demo/pack.toml").display())
         );
 
         // The project file: loading and `project_choices` both refuse it.
@@ -3371,8 +3409,8 @@ mod tests {
         named_pack(&cfg, "story", "language = \"EN\"\nguide = \"g.md\"\n", &[("g.md", "S")]);
         reader(&cfg, "r", "name = \"r\"\nlists = [\"terms.csv\"]\nlanguage = \"\"\n", DEMO_CSV);
         let p = verify_config(&cfg);
-        assert!(p.iter().any(|m| m.ends_with("packs/story/pack.toml: language must be ko or en")), "{p:?}");
-        assert!(p.iter().any(|m| m.ends_with("readers/r/pack.toml: language must be ko or en")), "{p:?}");
+        assert!(p.iter().any(|m| m.ends_with(&native("packs/story/pack.toml: language must be ko or en"))), "{p:?}");
+        assert!(p.iter().any(|m| m.ends_with(&native("readers/r/pack.toml: language must be ko or en"))), "{p:?}");
     }
 
     #[test]
@@ -3467,7 +3505,7 @@ mod tests {
     fn jae_config() -> (TempDir, PathBuf) {
         let (t, cfg) = demo_config();
         write(
-            &cfg.join("packs/demo/terms.csv"),
+            &join_rel(&cfg, "packs/demo/terms.csv"),
             &format!("term,regex,gloss,action\n{JAE},재(?:다|어|고|는),측정하다,replace\n"),
         );
         (t, cfg)
@@ -3491,7 +3529,7 @@ mod tests {
     fn a_personal_row_takes_over_the_row_it_names() {
         let (_t, cfg) = jae_config();
         write(
-            &cfg.join("personal/terms.csv"),
+            &join_rel(&cfg, "personal/terms.csv"),
             &format!("{PERSONAL_HEAD}{JAE},,계측하다,replace,Ann 2026-12-02\n"),
         );
         let l = load(&personal(&cfg)).unwrap();
@@ -3507,7 +3545,7 @@ mod tests {
         let (_t, cfg) = jae_config();
         reader(&cfg, "r", "name = \"r\"\nlists = [\"terms.csv\"]\n", DEMO_CSV);
         write(
-            &cfg.join("personal/readers/r.csv"),
+            &join_rel(&cfg, "personal/readers/r.csv"),
             &format!("{PERSONAL_HEAD}{JAE},,,keep,Ann 2026-12-02\n"),
         );
         let mut o = personal(&cfg);
@@ -3522,7 +3560,7 @@ mod tests {
     fn a_new_personal_word_matches_literally() {
         let (_t, cfg) = jae_config();
         write(
-            &cfg.join("personal/terms.csv"),
+            &join_rel(&cfg, "personal/terms.csv"),
             &format!("{PERSONAL_HEAD}활용하다,,쓰다,replace,Ann 2026-12-02\n"),
         );
         let l = load(&personal(&cfg)).unwrap();
@@ -3536,7 +3574,7 @@ mod tests {
     fn personal_rows_load_only_with_the_default_packs() {
         let (t, cfg) = jae_config();
         write(
-            &cfg.join("personal/terms.csv"),
+            &join_rel(&cfg, "personal/terms.csv"),
             &format!("{PERSONAL_HEAD}활용하다,,쓰다,replace,Ann 2026-12-02\n"),
         );
         let mut o = personal(&cfg);
@@ -3554,7 +3592,7 @@ mod tests {
     fn personal_rows_come_from_the_given_dir_not_the_packs_copy() {
         let (t, cfg) = jae_config();
         write(
-            &t.path().join("elsewhere/terms.csv"),
+            &join_rel(t.path(), "elsewhere/terms.csv"),
             &format!("{PERSONAL_HEAD}활용하다,,쓰다,replace,Ann 2026-12-02\n"),
         );
         let mut o = opts(&cfg);
@@ -3568,10 +3606,10 @@ mod tests {
         let (_t, cfg) = jae_config();
         // No personal file, or one without rows: no copy.
         assert!(load(&personal(&cfg)).unwrap().main_terms.is_none());
-        write(&cfg.join("personal/terms.csv"), PERSONAL_HEAD);
+        write(&join_rel(&cfg, "personal/terms.csv"), PERSONAL_HEAD);
         assert!(load(&personal(&cfg)).unwrap().main_terms.is_none());
         write(
-            &cfg.join("personal/terms.csv"),
+            &join_rel(&cfg, "personal/terms.csv"),
             &format!("{PERSONAL_HEAD}{JAE},,계측하다,replace,Ann 2026-12-02\n"),
         );
         let l = load(&personal(&cfg)).unwrap();
@@ -3581,10 +3619,10 @@ mod tests {
         assert_eq!(glosses(l.main_terms.as_ref().unwrap()), ["측정하다"]);
         assert_eq!(glosses(&l.terms), ["계측하다"]);
         // A reader's personal file alone keeps the copy too.
-        fs::remove_file(cfg.join("personal/terms.csv")).unwrap();
+        fs::remove_file(join_rel(&cfg, "personal/terms.csv")).unwrap();
         reader(&cfg, "r", "name = \"r\"\nlists = [\"terms.csv\"]\n", DEMO_CSV);
         write(
-            &cfg.join("personal/readers/r.csv"),
+            &join_rel(&cfg, "personal/readers/r.csv"),
             &format!("{PERSONAL_HEAD}{JAE},,,keep,Ann 2026-12-02\n"),
         );
         let mut o = personal(&cfg);
@@ -3599,10 +3637,10 @@ mod tests {
     fn a_malformed_personal_file_is_an_error_naming_it() {
         let (_t, cfg) = jae_config();
         write(
-            &cfg.join("personal/terms.csv"),
+            &join_rel(&cfg, "personal/terms.csv"),
             &format!("{PERSONAL_HEAD}{JAE},,계측하다,maybe,Ann 2026-12-02\n"),
         );
         let e = err(load(&personal(&cfg)));
-        assert!(e.contains("personal/terms.csv"), "{e}");
+        assert!(e.contains(&native("personal/terms.csv")), "{e}");
     }
 }

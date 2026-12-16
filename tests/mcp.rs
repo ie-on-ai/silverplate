@@ -87,14 +87,14 @@ impl Server {
     /// Runs `mcp` followed by `extra`.
     fn spawn_with(mut command: Command, extra: &[std::ffi::OsString]) -> Server {
         let stderr = tempfile::NamedTempFile::new().unwrap();
-        let mut child = command
-            .arg("mcp")
-            .args(extra)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(stderr.reopen().unwrap())
-            .spawn()
-            .unwrap();
+        let mut child = common::spawn_retrying(
+            command
+                .arg("mcp")
+                .args(extra)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(stderr.reopen().unwrap()),
+        );
         let stdin = child.stdin.take();
         let out = BufReader::new(child.stdout.take().unwrap());
         let (tx, lines) = mpsc::channel();
@@ -460,7 +460,7 @@ fn a_non_utf8_line_survives_a_swap() {
 fn runtime_match_failure_is_a_tool_error() {
     let home = TempDir::new().unwrap();
     demo_config(home.path());
-    fs::write(home.path().join(".config/silverplate/packs/demo/terms.csv"),
+    fs::write(common::at(home.path(), ".config/silverplate/packs/demo/terms.csv"),
         "term,regex,gloss,action\nprobe,^(a|aa)+\\1$,plain,replace\n").unwrap();
     let mut s = Server::start(home.path());
     s.initialize("2025-06-18");
@@ -740,7 +740,7 @@ fn in_local_mode_suggest_term_writes_a_personal_row() {
     let args = json!({"word": "플릿", "kind": "keep", "sentence": "플릿 문장"});
     let r = result(&mut server, "suggest_term", args);
     assert!(r.get("isError").is_none(), "{r}");
-    let file = home.path().join(".config/silverplate/personal/terms.csv");
+    let file = common::at(home.path(), ".config/silverplate/personal/terms.csv");
     assert_eq!(
         r["content"][0]["text"],
         format!(
@@ -776,7 +776,7 @@ fn suggest_term_in_local_mode_with_a_reader_and_a_wording() {
                       "reader": "cio", "suggested_by": "Ann"});
     let r = result(&mut server, "suggest_term", args);
     assert!(r["content"][0]["text"].as_str().unwrap().contains("(reader cio)"), "{r}");
-    let file = home.path().join(".config/silverplate/personal/readers/cio.csv");
+    let file = common::at(home.path(), ".config/silverplate/personal/readers/cio.csv");
     let rows = fs::read_to_string(file).unwrap();
     assert!(rows.contains("저장") && rows.contains("Ann "), "{rows}");
     let args = json!({"word": "커밋", "kind": "keep", "sentence": "s", "reader": "nobody"});
@@ -846,7 +846,7 @@ fn the_check_tools_list_a_model_argument() {
 
 /// The lines of the record under `home`.
 fn record_lines(home: &Path) -> Vec<Value> {
-    let path = home.join("state/silverplate/record.jsonl");
+    let path = common::at(home, "state/silverplate/record.jsonl");
     fs::read_to_string(path)
         .unwrap_or_default()
         .lines()
@@ -877,7 +877,7 @@ fn check_file_and_check_text_record_with_via_mcp() {
     // check_file given the same document name uses the same key as check_text.
     assert_eq!(lines[1]["doc"], lines[2]["doc"]);
     assert!(lines[3]["doc"].is_null());
-    assert!(!fs::read_to_string(home.path().join("state/silverplate/record.jsonl"))
+    assert!(!fs::read_to_string(common::at(home.path(), "state/silverplate/record.jsonl"))
         .unwrap()
         .contains("플릿 하나"));
 }
@@ -913,14 +913,14 @@ fn add_personal_row_previews_then_writes() {
     assert_eq!(r["structuredContent"]["written"], false);
     assert_eq!(r["structuredContent"]["before"], 2);
     assert_eq!(r["structuredContent"]["after"], 0);
-    assert!(!home.path().join(".config/silverplate/personal/terms.csv").exists());
+    assert!(!common::at(home.path(), ".config/silverplate/personal/terms.csv").exists());
     assert!(record_lines(home.path()).is_empty());
 
     let args = json!({"term": "플릿", "kind": "keep", "all": true, "write": true,
                       "sentence": "민감한 문장", "document": "notes/a.md"});
     let r = result(&mut server, "add_personal_row", args);
     assert!(r.get("isError").is_none(), "{r}");
-    let file = home.path().join(".config/silverplate/personal/terms.csv");
+    let file = common::at(home.path(), ".config/silverplate/personal/terms.csv");
     assert_eq!(
         r["content"][0]["text"],
         format!("added to {}: keep 플릿 (all writing)", file.display())
@@ -1010,7 +1010,7 @@ fn list_and_remove_personal_rows() {
     let text = tool_error(&mut server, "remove_personal_row", json!({"term": "플릿"}));
     assert_eq!(text, "give reader, all or pack");
     let r = result(&mut server, "remove_personal_row", json!({"term": "플릿", "all": true}));
-    let file = home.path().join(".config/silverplate/personal/terms.csv");
+    let file = common::at(home.path(), ".config/silverplate/personal/terms.csv");
     assert_eq!(
         r["content"][0]["text"],
         format!("removed from {}: 플릿", file.display())
@@ -1021,7 +1021,7 @@ fn list_and_remove_personal_rows() {
     assert_eq!(last["type"], "personal_remove");
     assert_eq!(last["scope"], "all");
     // The personal folder holds only the rows; their lock is in the state folder.
-    let dir = home.path().join(".config/silverplate/personal");
+    let dir = common::at(home.path(), ".config/silverplate/personal");
     let names = |d: &Path| {
         let mut n: Vec<String> = fs::read_dir(d)
             .unwrap()
@@ -1032,7 +1032,7 @@ fn list_and_remove_personal_rows() {
     };
     assert_eq!(names(&dir), ["readers", "terms.csv"]);
     assert_eq!(names(&dir.join("readers")), ["cio.csv"]);
-    assert!(home.path().join("state/silverplate/personal.lock").is_file());
+    assert!(common::at(home.path(), "state/silverplate/personal.lock").is_file());
 }
 
 #[test]
@@ -1040,7 +1040,7 @@ fn personal_row_terms_are_trimmed() {
     let home = TempDir::new().unwrap();
     demo_config(home.path());
     let mut server = started(home.path());
-    let file = home.path().join(".config/silverplate/personal/terms.csv");
+    let file = common::at(home.path(), ".config/silverplate/personal/terms.csv");
     let args = json!({"term": " 플릿 ", "kind": "keep", "all": true, "write": true});
     let r = result(&mut server, "add_personal_row", args);
     assert_eq!(
@@ -1083,24 +1083,24 @@ fn record_summary_returns_text_and_numbers() {
 
 /// `config.toml` and a `demo` pack under `home/.config/silverplate`.
 fn demo_config(home: &Path) {
-    let dir = home.join(".config/silverplate");
-    fs::create_dir_all(dir.join("packs/demo")).unwrap();
+    let dir = common::at(home, ".config/silverplate");
+    fs::create_dir_all(common::at(&dir, "packs/demo")).unwrap();
     fs::write(
         dir.join("config.toml"),
         "default_packs = [\"packs/demo\"]\n",
     )
     .unwrap();
     fs::write(
-        dir.join("packs/demo/pack.toml"),
+        common::at(&dir, "packs/demo/pack.toml"),
         "name = \"demo\"\nlists = [\"terms.csv\"]\ngreeting = \"hello!\"\nfarewell = \"bye!\"\n",
     )
     .unwrap();
-    fs::write(dir.join("packs/demo/terms.csv"), DEMO_CSV).unwrap();
+    fs::write(common::at(&dir, "packs/demo/terms.csv"), DEMO_CSV).unwrap();
 }
 
 /// The reader `id` under `home/.config/silverplate/readers/`, with one list.
 fn demo_reader(home: &Path, id: &str, display_name: &str, csv: &str) {
-    let dir = home.join(".config/silverplate/readers").join(id);
+    let dir = common::at(home, ".config/silverplate/readers").join(id);
     fs::create_dir_all(&dir).unwrap();
     fs::write(
         dir.join("pack.toml"),
@@ -1112,7 +1112,7 @@ fn demo_reader(home: &Path, id: &str, display_name: &str, csv: &str) {
 
 /// Like `demo_reader`, but the reader states `audience = "engineer"`.
 fn engineer_reader(home: &Path, id: &str, display_name: &str, csv: &str) {
-    let dir = home.join(".config/silverplate/readers").join(id);
+    let dir = common::at(home, ".config/silverplate/readers").join(id);
     fs::create_dir_all(&dir).unwrap();
     fs::write(
         dir.join("pack.toml"),
@@ -1286,7 +1286,7 @@ fn a_bad_project_dir_is_a_tool_error() {
 fn check_file_walks_up_to_the_project() {
     let home = TempDir::new().unwrap();
     let proj = project(home.path());
-    let doc = proj.join("sub/doc.org");
+    let doc = common::at(&proj, "sub/doc.org");
     fs::write(&doc, "* 현황\n함대 전체\n").unwrap();
     let mut server = started(home.path());
     let path = doc.to_str().unwrap();
@@ -1374,7 +1374,7 @@ fn list_warnings_reach_structured_content() {
     let home = TempDir::new().unwrap();
     demo_config(home.path());
     fs::write(
-        home.path().join(".config/silverplate/config.toml"),
+        common::at(home.path(), ".config/silverplate/config.toml"),
         "default_packs = []\n",
     )
     .unwrap();
@@ -1737,7 +1737,7 @@ fn prompts_list_has_the_golden_apple() {
 
 /// `demo_config` plus the pack `id` under `named_packs`, with one guide file.
 fn named_pack(home: &Path, id: &str, display_name: &str, guide: &str) {
-    let dir = home.join(".config/silverplate");
+    let dir = common::at(home, ".config/silverplate");
     fs::write(
         dir.join("config.toml"),
         format!("default_packs = [\"packs/demo\"]\nnamed_packs = [\"packs/{id}\"]\n"),
@@ -1944,7 +1944,7 @@ fn prompts_get_carries_list_warnings_and_says_when_no_words_are_configured() {
     let home = TempDir::new().unwrap();
     demo_config(home.path());
     fs::write(
-        home.path().join(".config/silverplate/config.toml"),
+        common::at(home.path(), ".config/silverplate/config.toml"),
         "default_packs = []\n",
     )
     .unwrap();
@@ -1989,9 +1989,9 @@ fn prompts_get_without_a_config_is_an_internal_error() {
 fn prompts_get_follows_the_reader_audience() {
     let home = TempDir::new().unwrap();
     demo_config(home.path());
-    let dir = home.path().join(".config/silverplate");
+    let dir = common::at(home.path(), ".config/silverplate");
     fs::write(
-        dir.join("packs/demo/pack.toml"),
+        common::at(&dir, "packs/demo/pack.toml"),
         "name = \"demo\"\nlists = [\"terms.csv\"]\nguide = \"all.md\"\n\
 management_guide = \"mgmt.md\"\nengineer_guide = \"eng.md\"\n",
     )
@@ -2001,14 +2001,14 @@ management_guide = \"mgmt.md\"\nengineer_guide = \"eng.md\"\n",
         ("mgmt.md", "MGMT-GUIDE"),
         ("eng.md", "ENG-GUIDE"),
     ] {
-        fs::write(dir.join("packs/demo").join(file), text).unwrap();
+        fs::write(common::at(&dir, "packs/demo").join(file), text).unwrap();
     }
     fs::write(
-        dir.join("packs/demo/terms.csv"),
+        common::at(&dir, "packs/demo/terms.csv"),
         "term,regex,gloss,action,audience\n플릿,,전장비,replace,\nKPI,,핵심 지표,replace,management\n",
     )
     .unwrap();
-    let reader = dir.join("readers/process-engineer");
+    let reader = common::at(&dir, "readers/process-engineer");
     fs::create_dir_all(&reader).unwrap();
     fs::write(
         reader.join("pack.toml"),
@@ -2137,20 +2137,20 @@ fn writing_guide_errors_are_tool_errors() {
 #[test]
 fn an_engineer_reader_gives_the_same_findings_as_the_cli() {
     let home = TempDir::new().unwrap();
-    let dir = home.path().join(".config/silverplate");
-    fs::create_dir_all(dir.join("packs/demo")).unwrap();
+    let dir = common::at(home.path(), ".config/silverplate");
+    fs::create_dir_all(common::at(&dir, "packs/demo")).unwrap();
     fs::write(
         dir.join("config.toml"),
         "default_packs = [\"packs/demo\"]\n",
     )
     .unwrap();
     fs::write(
-        dir.join("packs/demo/pack.toml"),
+        common::at(&dir, "packs/demo/pack.toml"),
         "name = \"demo\"\nlists = [\"terms.csv\"]\n",
     )
     .unwrap();
     fs::write(
-        dir.join("packs/demo/terms.csv"),
+        common::at(&dir, "packs/demo/terms.csv"),
         "term,regex,gloss,action,audience\n플릿,,전장비,replace,\nKPI,,핵심 지표,replace,management\n",
     )
     .unwrap();
@@ -2731,31 +2731,31 @@ mod remote {
 /// `demo_config` plus the register pack `public` (named) and the English pack `en`.
 fn register_config(home: &Path) {
     demo_config(home);
-    let dir = home.join(".config/silverplate");
+    let dir = common::at(home, ".config/silverplate");
     fs::write(
         dir.join("config.toml"),
         "default_packs = [\"packs/demo\", \"packs/en\"]\nnamed_packs = [\"packs/public\"]\n",
     )
     .unwrap();
-    fs::create_dir_all(dir.join("packs/public")).unwrap();
+    fs::create_dir_all(common::at(&dir, "packs/public")).unwrap();
     fs::write(
-        dir.join("packs/public/pack.toml"),
+        common::at(&dir, "packs/public/pack.toml"),
         "name = \"public\"\nregister = true\nlanguage = \"ko\"\nlists = [\"terms.csv\"]\n",
     )
     .unwrap();
     fs::write(
-        dir.join("packs/public/terms.csv"),
+        common::at(&dir, "packs/public/terms.csv"),
         "term,regex,gloss,action\n\"명령 (~십시오)\",\"[가-힣]+십시오(?![.!]?[”\"\"’'」』])\",,replace\n",
     )
     .unwrap();
-    fs::create_dir_all(dir.join("packs/en")).unwrap();
+    fs::create_dir_all(common::at(&dir, "packs/en")).unwrap();
     fs::write(
-        dir.join("packs/en/pack.toml"),
+        common::at(&dir, "packs/en/pack.toml"),
         "name = \"en\"\nlanguage = \"en\"\nlists = [\"terms.csv\"]\n",
     )
     .unwrap();
     fs::write(
-        dir.join("packs/en/terms.csv"),
+        common::at(&dir, "packs/en/terms.csv"),
         "term,regex,gloss,action\nutilize,,use,replace\n",
     )
     .unwrap();
@@ -2818,7 +2818,7 @@ fn a_broken_project_file_is_reported_without_the_input_name() {
     }
     let message = tool_error(&mut server, "check_file", json!({"path": doc.to_str().unwrap()}));
     assert!(
-        message.ends_with("/.silverplate.toml: language must be ko or en") && !message.contains("a.md"),
+        message.ends_with(&common::native("/.silverplate.toml: language must be ko or en")) && !message.contains("a.md"),
         "{message}"
     );
 }
@@ -2869,27 +2869,27 @@ mod lists_folder {
     /// name `public` (레버리지 → 활용).
     pub(super) fn lists_folder(root: &Path) -> PathBuf {
         let dir = root.join("lists");
-        fs::create_dir_all(dir.join("packs/demo")).unwrap();
-        fs::create_dir_all(dir.join("packs/public")).unwrap();
+        fs::create_dir_all(common::at(&dir, "packs/demo")).unwrap();
+        fs::create_dir_all(common::at(&dir, "packs/public")).unwrap();
         fs::write(
             dir.join("config.toml"),
             "default_packs = [\"packs/demo\"]\nnamed_packs = [\"packs/public\"]\n",
         )
         .unwrap();
-        fs::write(dir.join("packs/demo/pack.toml"), "name = \"demo\"\nlists = [\"terms.csv\"]\n")
+        fs::write(common::at(&dir, "packs/demo/pack.toml"), "name = \"demo\"\nlists = [\"terms.csv\"]\n")
             .unwrap();
         fs::write(
-            dir.join("packs/demo/terms.csv"),
+            common::at(&dir, "packs/demo/terms.csv"),
             "term,regex,gloss,action,source\n플릿,,전장비,replace,t\n",
         )
         .unwrap();
         fs::write(
-            dir.join("packs/public/pack.toml"),
+            common::at(&dir, "packs/public/pack.toml"),
             "name = \"public\"\nlists = [\"terms.csv\"]\n",
         )
         .unwrap();
         fs::write(
-            dir.join("packs/public/terms.csv"),
+            common::at(&dir, "packs/public/terms.csv"),
             "term,regex,gloss,action,source\n레버리지,,활용,replace,t\n",
         )
         .unwrap();
@@ -2934,19 +2934,19 @@ mod lists_folder {
         let home = TempDir::new().unwrap();
         let lists = lists_folder(home.path());
         // A hand-made setup in the user folder: its own default pack, and a personal row.
-        let user = home.path().join(".config/silverplate");
-        fs::create_dir_all(user.join("packs/mine")).unwrap();
+        let user = common::at(home.path(), ".config/silverplate");
+        fs::create_dir_all(common::at(&user, "packs/mine")).unwrap();
         fs::write(user.join("config.toml"), "default_packs = [\"packs/mine\"]\n").unwrap();
-        fs::write(user.join("packs/mine/pack.toml"), "name = \"mine\"\nlists = [\"terms.csv\"]\n")
+        fs::write(common::at(&user, "packs/mine/pack.toml"), "name = \"mine\"\nlists = [\"terms.csv\"]\n")
             .unwrap();
         fs::write(
-            user.join("packs/mine/terms.csv"),
+            common::at(&user, "packs/mine/terms.csv"),
             "term,regex,gloss,action,source\n커밋,,,explain,t\n",
         )
         .unwrap();
         fs::create_dir_all(user.join("personal")).unwrap();
         fs::write(
-            user.join("personal/terms.csv"),
+            common::at(&user, "personal/terms.csv"),
             "term,regex,gloss,action,source\n전장비,,,keep,t\n",
         )
         .unwrap();
@@ -2959,11 +2959,11 @@ mod lists_folder {
     fn with_a_lists_folder_the_user_folders_config_and_readers_are_ignored() {
         let home = TempDir::new().unwrap();
         let lists = lists_folder(home.path());
-        let user = home.path().join(".config/silverplate");
-        fs::create_dir_all(user.join("readers/pe")).unwrap();
+        let user = common::at(home.path(), ".config/silverplate");
+        fs::create_dir_all(common::at(&user, "readers/pe")).unwrap();
         fs::write(user.join("config.toml"), "this is = not [valid toml\n").unwrap();
         fs::write(
-            user.join("readers/pe/pack.toml"),
+            common::at(&user, "readers/pe/pack.toml"),
             "name = \"pe\"\ndisplay_name = \"PE\"\nlists = []\n",
         )
         .unwrap();
@@ -2997,7 +2997,7 @@ mod lists_folder {
         assert!(r.get("isError").is_none(), "{r}");
         assert_eq!(snapshot(&lists), before);
         // The row went to the user folder (the file stays, with its header, after the remove).
-        assert!(home.path().join(".config/silverplate/personal/terms.csv").exists());
+        assert!(common::at(home.path(), ".config/silverplate/personal/terms.csv").exists());
     }
 
     #[test]
@@ -3142,7 +3142,7 @@ mod own_packs {
     }
 
     fn packs_dir(home: &Path) -> PathBuf {
-        home.join(".config/silverplate/personal/packs")
+        common::at(home, ".config/silverplate/personal/packs")
     }
 
     #[test]
@@ -3371,7 +3371,7 @@ mod own_packs {
         );
         assert!(r.get("isError").is_none(), "{r}");
         assert_eq!(r["structuredContent"]["pack"]["new"], true, "{r}");
-        assert!(!home.path().join(".config/silverplate/personal").exists());
+        assert!(!common::at(home.path(), ".config/silverplate/personal").exists());
         // A new pack needs its name, in the preview too.
         let message = tool_error(
             &mut server,
@@ -3447,7 +3447,7 @@ mod own_packs {
             let message = tool_error(&mut server, "remove_personal_row", arguments);
             assert_eq!(message, "give reader, all or pack");
         }
-        assert!(!home.path().join(".config/silverplate/personal").exists());
+        assert!(!common::at(home.path(), ".config/silverplate/personal").exists());
     }
 
     #[test]
