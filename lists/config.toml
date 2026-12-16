@@ -1,3 +1,3 @@
-# The free packs of the hosted checker, built by scripts/hosted-config.py from the packs repo at 928d77f.
+# The free packs of the hosted checker, built by scripts/hosted-config.py from the packs repo at 5b156cb.
 default_packs = ["packs/ai-habits", "packs/ai-habits-en", "packs/plain-en", "packs/markup"]
 named_packs = []
