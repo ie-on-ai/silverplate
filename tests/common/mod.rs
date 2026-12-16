@@ -30,11 +30,13 @@ pub fn format_date(epoch_secs: u64) -> String {
 }
 
 /// A temp copy of the test binary, so a test can replace the program file under a running server.
+#[cfg(unix)]
 pub struct TempProgram {
     dir: tempfile::TempDir,
     original: PathBuf,
 }
 
+#[cfg(unix)]
 impl TempProgram {
     pub fn new(original: &str) -> TempProgram {
         let dir = tempfile::TempDir::new().unwrap();
@@ -96,6 +98,7 @@ impl TempProgram {
     }
 }
 
+#[cfg(unix)]
 fn write_script(path: &std::path::Path, body: &str) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::write(path, body).unwrap();

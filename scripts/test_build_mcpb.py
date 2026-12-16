@@ -125,6 +125,15 @@ class Notices(unittest.TestCase):
             self.assertEqual((stage / "LICENSE").read_text(encoding="utf-8"), "MIT\n")
             self.assertEqual((stage / "CONTENT-LICENSE.md").read_text(encoding="utf-8"), "CC BY 4.0\n")
 
+    def test_the_libraries_notices_go_into_the_extension(self):
+        build = load()
+        with tempfile.TemporaryDirectory() as tmp:
+            build.third_party_notices(build.ROOT, Path(tmp))
+            text = (Path(tmp) / "THIRD-PARTY-LICENSES.md").read_text(encoding="utf-8")
+            self.assertIn("# Third-party licenses", text)
+            self.assertIn("## serde ", text)
+            self.assertNotIn("## silverplate", text)
+
     def test_a_missing_licence_file_stops_the_build(self):
         build = load()
         with tempfile.TemporaryDirectory() as tmp:

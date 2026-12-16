@@ -184,6 +184,14 @@ def copy_notices(root, stage):
         shutil.copyfile(src, Path(stage) / name)
 
 
+def third_party_notices(root, stage):
+    """Writes THIRD-PARTY-LICENSES.md, the notices of the libraries built into the program, into the
+    extension (with .github/scripts/third-party-licenses.py, as the release archives do)."""
+    script = Path(root) / ".github" / "scripts" / "third-party-licenses.py"
+    run([sys.executable, str(script), TARGET, str(Path(stage) / "THIRD-PARTY-LICENSES.md")],
+        "third-party notices", cwd=root)
+
+
 def sha256(path):
     digest = hashlib.sha256()
     with open(path, "rb") as f:
@@ -205,6 +213,7 @@ def build(source, folder, homepage, floor):
     else:
         came_from = lists_from_folder(folder, stage / "lists")
     copy_notices(ROOT, stage)
+    third_party_notices(ROOT, stage)
     tools = server_tools(program, stage / "lists")
     version = cargo_version(ROOT / "Cargo.toml")
     (stage / "manifest.json").write_text(

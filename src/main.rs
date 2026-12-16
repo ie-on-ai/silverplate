@@ -80,18 +80,14 @@ fn folders_for(lists_dir: Option<PathBuf>) -> Result<folders::Folders, String> {
 
 /// `$XDG_CONFIG_HOME/silverplate`, or `$HOME/.config/silverplate`.
 fn user_config_dir() -> PathBuf {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
+    let home = lists::user_home();
     let xdg = std::env::var("XDG_CONFIG_HOME").ok();
     lists::config_dir_from(xdg.as_deref(), &home)
 }
 
 /// `$XDG_STATE_HOME/silverplate`, or `$HOME/.local/state/silverplate`: where the record is kept.
 fn user_state_dir() -> PathBuf {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
+    let home = lists::user_home();
     let xdg = std::env::var("XDG_STATE_HOME").ok();
     record::state_dir_from(xdg.as_deref(), &home)
 }

@@ -1341,6 +1341,22 @@ pub fn verify_config(config_dir: &Path) -> Vec<String> {
     problems
 }
 
+/// The home folder: `HOME`, or on Windows (which sets no `HOME`) `USERPROFILE`. An empty value
+/// counts as unset; with neither, an empty path, as before.
+pub fn user_home() -> PathBuf {
+    let profile = if cfg!(windows) { std::env::var_os("USERPROFILE") } else { None };
+    home_of(std::env::var_os("HOME"), profile)
+}
+
+fn home_of(home: Option<std::ffi::OsString>, profile: Option<std::ffi::OsString>) -> PathBuf {
+    [home, profile]
+        .into_iter()
+        .flatten()
+        .find(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_default()
+}
+
 pub fn config_dir_from(xdg_config_home: Option<&str>, home: &Path) -> PathBuf {
     match xdg_config_home {
         Some(x) if !x.is_empty() => Path::new(x).join("silverplate"),
@@ -2013,6 +2029,18 @@ mod tests {
         let l = load(&o).unwrap();
         assert_eq!(names(&l), ["플릿", "커밋"]);
         assert_eq!(l.terms.iter().next().unwrap().gloss, "새 이름");
+    }
+
+    #[test]
+    fn home_is_home_then_the_windows_profile() {
+        use std::ffi::OsString;
+        let os = |s: &str| Some(OsString::from(s));
+        assert_eq!(home_of(os("/h"), os(r"C:\Users\k")), PathBuf::from("/h"));
+        // A Windows that sets no HOME, or an empty one, uses USERPROFILE.
+        assert_eq!(home_of(None, os(r"C:\Users\k")), PathBuf::from(r"C:\Users\k"));
+        assert_eq!(home_of(os(""), os(r"C:\Users\k")), PathBuf::from(r"C:\Users\k"));
+        assert_eq!(home_of(None, os("")), PathBuf::new());
+        assert_eq!(home_of(None, None), PathBuf::new());
     }
 
     #[test]

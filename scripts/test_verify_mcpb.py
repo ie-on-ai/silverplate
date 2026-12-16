@@ -94,6 +94,7 @@ class Checksum(Scratch):
         self.assertEqual(self.verify.check_checksum(self.file, None), "skip")
 
 
+@unittest.skipUnless(Path("/usr/bin/sandbox-exec").exists(), "the network sandbox is macOS only")
 class ClosedNetwork(unittest.TestCase):
     def test_a_program_that_tries_the_network_is_stopped(self):
         verify = load()

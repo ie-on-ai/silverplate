@@ -135,11 +135,12 @@ impl Server {
         stdin.flush().unwrap();
     }
 
-    /// The next stdout message, or panic after 5 seconds or on a non-MCP line.
+    /// The next stdout message, or panic after 30 seconds or on a non-MCP line. (A test build
+    /// checking 2 MB of text takes several seconds on a slower machine.)
     fn next(&self) -> Value {
         self.lines
-            .recv_timeout(Duration::from_secs(5))
-            .expect("no message within 5 seconds")
+            .recv_timeout(Duration::from_secs(30))
+            .expect("no message within 30 seconds")
             .unwrap_or_else(|e| panic!("{e}"))
     }
 
@@ -175,6 +176,7 @@ trait StartFrom {
     fn start_with_lists(&self, home: &Path, lists: &Path) -> Server;
 }
 
+#[cfg(unix)]
 impl StartFrom for common::TempProgram {
     fn start(&self, home: &Path) -> Server {
         self.start_with_handover(home, None)
@@ -243,6 +245,7 @@ fn initialize_advertises_list_changed() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_replaced_program_takes_over_and_says_the_lists_changed() {
     let home = TempDir::new().unwrap();
@@ -264,6 +267,7 @@ fn a_replaced_program_takes_over_and_says_the_lists_changed() {
     assert!(marked.lines().any(|l| l.trim() == "mcp"), "the new program was never started: {marked:?}");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_process_born_from_an_old_handover_swaps_again() {
     let home = TempDir::new().unwrap();
@@ -284,6 +288,7 @@ fn a_process_born_from_an_old_handover_swaps_again() {
     assert_eq!(s.next()["id"], 2);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_large_pending_line_is_served_by_the_old_program_and_the_swap_waits() {
     let home = TempDir::new().unwrap();
@@ -301,6 +306,7 @@ fn a_large_pending_line_is_served_by_the_old_program_and_the_swap_waits() {
     assert_eq!(s.stderr_text(), "");
 }
 
+#[cfg(unix)]
 #[test]
 fn the_lists_folder_is_kept_across_a_swap() {
     let home = TempDir::new().unwrap();
@@ -317,6 +323,7 @@ fn the_lists_folder_is_kept_across_a_swap() {
     assert_eq!(reply["result"]["structuredContent"]["findings"][0]["term"], "플릿", "{reply}");
 }
 
+#[cfg(unix)]
 #[test]
 fn no_swap_while_the_lists_folder_is_incomplete() {
     let home = TempDir::new().unwrap();
@@ -339,6 +346,7 @@ fn no_swap_while_the_lists_folder_is_incomplete() {
     assert_eq!(s.next()["id"], 3);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_partial_last_line_is_handled_at_end_of_input() {
     let home = TempDir::new().unwrap();
@@ -364,6 +372,7 @@ fn a_partial_last_line_is_handled_at_end_of_input() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn pipelined_requests_survive_a_swap() {
     let home = TempDir::new().unwrap();
@@ -385,6 +394,7 @@ fn pipelined_requests_survive_a_swap() {
     assert_eq!(s.request(4, "ping", json!({}))["id"], 4);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_broken_replacement_is_ignored() {
     let home = TempDir::new().unwrap();
@@ -398,6 +408,7 @@ fn a_broken_replacement_is_ignored() {
     assert_eq!(s.stderr_text(), "");
 }
 
+#[cfg(unix)]
 #[test]
 fn no_second_swap_within_a_minute() {
     let home = TempDir::new().unwrap();
@@ -414,6 +425,7 @@ fn no_second_swap_within_a_minute() {
     assert_eq!(s.request(4, "ping", json!({}))["id"], 4);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_swap_before_initialize_sends_no_notifications() {
     let home = TempDir::new().unwrap();
@@ -425,6 +437,7 @@ fn a_swap_before_initialize_sends_no_notifications() {
     assert_eq!(s.request(2, "ping", json!({}))["id"], 2);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_non_utf8_line_survives_a_swap() {
     let home = TempDir::new().unwrap();

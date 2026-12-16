@@ -1,0 +1,180 @@
+# Builds silverplate for five systems, each on a machine of its own system, after the tests pass
+# there, and packs each into a release archive with the free word lists; builds the Claude Desktop
+# extension on an Apple-chip Mac and checks it. A push to the branch release-check is a test round:
+# everything stays as the run's artifacts. A pushed tag v* does the same, then makes a draft
+# release with the archives, the extension and their SHA-256 sums.
+# (From the engineer-ontology release workflow.)
+name: release
+
+on:
+  push:
+    branches: [release-check]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  RUST: "1.100.1"
+  SILVERPLATE_RECORD: "0"
+
+jobs:
+  build:
+    if: github.repository == 'ie-on-ai/silverplate'
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: aarch64-apple-darwin, py: python3 }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, py: python3 }
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-musl, py: python3 }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-musl, py: python3 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, py: python }
+    defaults:
+      run:
+        shell: bash
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      # The C runtime built in, so silverplate.exe starts on a Windows without the Visual C++
+      # Redistributable. It applies to the Windows target only.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - name: Keep line endings as committed
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: rustup, where the machine has none
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Rust ${{ env.RUST }} for ${{ matrix.target }}
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --target ${{ matrix.target }}
+          rustup default "$RUST"
+          rustc --version
+
+      - name: musl tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Tests
+        run: cargo test --locked --workspace --no-fail-fast --target ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }} -p silverplate
+
+      - name: Version
+        id: version
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "v$v" ]]; then
+            echo "the tag $GITHUB_REF_NAME is not v$v, the version of silverplate" >&2
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Archive
+        run: ${{ matrix.py }} .github/scripts/package.py ${{ matrix.target }} ${{ steps.version.outputs.version }} target/${{ matrix.target }}/release dist
+
+      - name: Smoke test, from the archive
+        run: |
+          set -euo pipefail
+          v=${{ steps.version.outputs.version }}
+          exe=""; [ "$RUNNER_OS" = Windows ] && exe=.exe
+          mkdir -p "$RUNNER_TEMP/smoke"
+          if [ "$RUNNER_OS" = Windows ]; then
+            ${{ matrix.py }} -m zipfile -e dist/*.zip "$RUNNER_TEMP/smoke"
+          else
+            tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP/smoke"
+          fi
+          cd "$RUNNER_TEMP/smoke/silverplate-v$v-${{ matrix.target }}"
+          [ "$(./silverplate$exe --version | tr -d '\r')" = "silverplate $v" ]
+          # A draft with listed words: findings, exit 1. A clean one: exit 0.
+          set +e
+          ./silverplate$exe check --lists-dir lists "$GITHUB_WORKSPACE/examples/draft-ko.md" > found.txt
+          code=$?
+          set -e
+          [ "$code" = 1 ] || { cat found.txt; echo "check exited $code, not 1" >&2; exit 1; }
+          grep -q 'draft-ko.md:[0-9]*: ' found.txt
+          printf 'Line 3 ran all week.\n' > clean.md
+          ./silverplate$exe check --lists-dir lists clean.md
+          mcp_out=$(printf '%s\n%s\n%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"smoke","version":"0"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+            | ./silverplate$exe mcp --lists-dir lists)
+          echo "$mcp_out" | grep -q '"check_text"'
+          if [ "$RUNNER_OS" = macOS ]; then otool -l silverplate | grep -A4 LC_BUILD_VERSION | grep -q 'minos 11.0'; fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            file silverplate | grep -Eq 'static(ally|-pie) linked'
+            grep -qx '## musl 1.2.5' THIRD-PARTY-LICENSES.md
+          fi
+          if [ "$RUNNER_OS" = Windows ] && grep -qaiE 'vcruntime140|api-ms-win-crt-' silverplate.exe; then
+            echo "silverplate.exe needs the Visual C++ runtime" >&2
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archive-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  extension:
+    if: github.repository == 'ie-on-ai/silverplate'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust ${{ env.RUST }}
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --target aarch64-apple-darwin
+          rustup default "$RUST"
+
+      - name: Build the extension from the free lists
+        run: python3 -I scripts/build-mcpb.py --lists lists
+
+      - name: Check it
+        run: python3 -I scripts/verify-mcpb.py target/mcpb/silverplate.mcpb
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archive-extension
+          path: target/mcpb/silverplate.mcpb
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, extension]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: archive-*
+          merge-multiple: true
+          path: dist
+
+      - name: Checksums
+        run: cd dist && sha256sum -- silverplate* > SHA256SUMS && cat SHA256SUMS
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "silverplate $GITHUB_REF_NAME" --notes "Draft made by the release workflow; the notes follow."

@@ -16,6 +16,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   SILVERPLATE_RECORD: "0"
+  RUST: "1.100.1"
 
 jobs:
   test:
@@ -30,10 +31,20 @@ jobs:
           - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - name: Rust (stable)
-        run: rustup update stable && rustup default stable
+      - name: Keep line endings as committed
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust ${{ env.RUST }}
+        run: |
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
       - name: Tests
         run: cargo test --locked
       - name: Tests without default features
@@ -42,7 +53,7 @@ jobs:
         run: cargo test --locked --features hosted
       - name: Release build
         run: cargo build --release --locked
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: silverplate-${{ matrix.target }}
           path: |
@@ -54,7 +65,13 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.repository == 'ie-on-ai/silverplate'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust ${{ env.RUST }}, for the notices script
+        run: |
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
       - name: Script tests
         run: |
           for t in scripts/test_*.py; do python3 -I "$t"; done

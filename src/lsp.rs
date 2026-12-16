@@ -111,9 +111,7 @@ impl<'a> Server<'a> {
         folders: crate::folders::Folders,
         require_project: bool,
     ) -> Server<'a> {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default();
+        let home = crate::lists::user_home();
         let xdg_state = std::env::var("XDG_STATE_HOME").ok();
         Server {
             connection,

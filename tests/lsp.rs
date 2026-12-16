@@ -804,6 +804,7 @@ fn editor_checks_never_record_a_model() {
     assert!(lines[0]["chars"].is_u64(), "{lines:?}");
 }
 
+#[cfg(unix)]
 /// A server started from a temp copy of the program, so the test can replace the file.
 fn start_copy(program: &common::TempProgram, dir: &Path) -> Server {
     let mut command = Command::new(program.path());
