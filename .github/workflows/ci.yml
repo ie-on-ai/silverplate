@@ -46,11 +46,11 @@ jobs:
           rustup toolchain install "$RUST" --profile minimal
           rustup default "$RUST"
       - name: Tests
-        run: cargo test --locked
+        run: cargo test --locked --no-fail-fast
       - name: Tests without default features
-        run: cargo test --locked --no-default-features
+        run: cargo test --locked --no-fail-fast --no-default-features
       - name: Tests of the hosted checker
-        run: cargo test --locked --features hosted
+        run: cargo test --locked --no-fail-fast --features hosted
       - name: Release build
         run: cargo build --release --locked
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

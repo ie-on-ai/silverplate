@@ -696,7 +696,8 @@ fn a_config_that_does_not_load_stops_the_start() {
     does_not_start(
         "config.toml",
         "named_packs = [\"packs/missing\"]\n",
-        "packs/missing: pack folder not found",
+        // The folder is printed as this system writes it.
+        &"packs/missing: pack folder not found".replace('/', std::path::MAIN_SEPARATOR_STR),
     );
     // A key that loading warns about.
     does_not_start(
