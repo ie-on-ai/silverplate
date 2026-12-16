@@ -57,7 +57,7 @@ Windows에서는 `%USERPROFILE%\.local\state\silverplate\`)에 한 줄이 추가
 ## 현황
 
 버전 `0.1.0`. 프로그램은 다섯 가지 시스템용으로 빌드하고 테스트했습니다. Apple 칩과 Intel의 macOS,
-x86_64와 arm64의 Linux, x86_64의 Windows입니다([프로그램 내려받기](#프로그램-내려받기-macos-linux-windows)
+x86_64와 arm64의 Linux, x86_64의 Windows입니다([프로그램 다운로드](#프로그램-다운로드-macos-linux-windows)
 참조). Claude Desktop 확장 프로그램(`silverplate.mcpb`)은 Apple 칩 Mac 전용입니다. Intel Mac, Linux,
 Windows에서는 프로그램을 AI 앱에 직접 연결합니다([AI 앱 연결](#5-ai-앱-연결) 참조). macOS와 Linux에서는
 새 버전을 설치하면 AI 앱이 자동으로 새 버전을 사용합니다. Windows에서는 업데이트한 뒤 AI 앱을 다시
@@ -66,8 +66,8 @@ Windows에서는 프로그램을 AI 앱에 직접 연결합니다([AI 앱 연결
 ## Claude Desktop에 설치 (macOS, Apple 칩)
 
 1. [Releases](https://github.com/ie-on-ai/silverplate/releases) 페이지에서 `silverplate.mcpb`를
-   내려받습니다. 릴리스마다 `SHA256SUMS`도 함께 올라오므로, 설치 전에 파일을 확인할 수 있습니다
-   ([프로그램 내려받기](#프로그램-내려받기-macos-linux-windows) 참조).
+   다운로드합니다. 릴리스마다 `SHA256SUMS`도 함께 올라오므로, 설치 전에 파일을 확인할 수 있습니다
+   ([프로그램 다운로드](#프로그램-다운로드-macos-linux-windows) 참조).
 2. `silverplate.mcpb`를 두 번 클릭하고 Claude Desktop에서 **Install**을 누릅니다. Claude Desktop은
    이 확장 프로그램이 컴퓨터에 접근하며 개발자가 Anthropic의 확인을 받지 않았다고 경고합니다. 파일로
    설치하는 모든 확장 프로그램에 나오는 경고입니다.
@@ -78,7 +78,7 @@ Windows에서는 프로그램을 AI 앱에 직접 연결합니다([AI 앱 연결
 있는 무료 목록과 따로 보관됩니다.
 
 - **업데이트:** 파일로 설치한 확장 프로그램은 스스로 업데이트하지 않으며, Claude Desktop은 새 파일을
-  기존 확장 프로그램 위에 설치하지 않습니다. Releases에서 새 `silverplate.mcpb`를 내려받고, Claude
+  기존 확장 프로그램 위에 설치하지 않습니다. Releases에서 새 `silverplate.mcpb`를 다운로드하고, Claude
   Desktop 설정에서 확장 프로그램을 제거한 뒤 새 파일을 설치하십시오. 들어 있는 무료 목록은 바뀌고,
   나만의 팩은 그대로 남습니다.
 - **전에 silverplate를 직접 설정한 경우:** 먼저 `claude_desktop_config.json`에서 `silverplate` 항목을
@@ -119,7 +119,7 @@ AI 글쓰기 습관은 여러 목록 가운데 하나이며, 사람이 읽기에
 공유한 팩은 공개됩니다. 팩에는 내 일에서 나온 이름과 단어가 들어 있는 경우가 많으므로, 공개하기 전에
 항목을 읽어 보십시오.
 
-## 프로그램 내려받기 (macOS, Linux, Windows)
+## 프로그램 다운로드 (macOS, Linux, Windows)
 
 [Releases 페이지](https://github.com/ie-on-ai/silverplate/releases)의 릴리스마다 다섯 가지 시스템용으로
 빌드한 `silverplate` 프로그램이 있으며, Rust나 C 컴파일러 없이 바로 실행됩니다.
@@ -161,7 +161,7 @@ cd silverplate-v0.1.0-x86_64-pc-windows-msvc
 ```
 
 프로그램에는 서명이 없습니다. macOS가 악성 소프트웨어 여부를 확인할 수 없다며 `silverplate`를 열지
-않으면, 내려받을 때 붙은 표시를 지우십시오: `xattr -d com.apple.quarantine silverplate`. Windows
+않으면, 다운로드할 때 붙은 표시를 지우십시오: `xattr -d com.apple.quarantine silverplate`. Windows
 SmartScreen이 프로그램을 막으면 "추가 정보"를 누른 뒤 "실행"을 선택하십시오.
 
 프로그램을 `PATH`에 있는 폴더에 두면 `silverplate`로 실행할 수 있습니다. 그다음 아래 2단계로 넘어가십시오.
@@ -171,7 +171,7 @@ SmartScreen이 프로그램을 막으면 "추가 정보"를 누른 뒤 "실행"�
 
 ### 1. 설치
 
-빌드하지 않으려면 위에서 프로그램을 내려받으십시오.
+빌드하지 않으려면 위에서 프로그램을 다운로드하십시오.
 
 Rust가 없다면 <https://rustup.rs>에서 설치하고, `cargo`가 `PATH`에 잡히도록 새 터미널을 여십시오.
 silverplate는 최신 안정판 Rust로 빌드합니다. 전에 rustup으로 Rust를 설치했다면 먼저 `rustup update`를
