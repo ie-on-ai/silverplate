@@ -3181,9 +3181,9 @@ mod tests {
         named_pack(&cfg, "story", "guide = \"../../g.md\"\n", &[]);
         let p = verify_config(&cfg);
         assert!(
-            p.iter().any(|m| m.contains(
+            p.iter().any(|m| m.contains(&native(
                 "packs/story/pack.toml: `guide` must be a relative path inside the folder"
-            )),
+            ))),
             "{p:?}"
         );
     }

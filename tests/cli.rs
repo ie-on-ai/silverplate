@@ -1248,7 +1248,7 @@ mod remote {
         .unwrap();
         fs::write(
             common::at(&repo, "packs/demo/pack.toml"),
-            format!("{PACK_TOML}guide = \"{}\"\n", elsewhere.display()),
+            format!("{PACK_TOML}guide = '{}'\n", elsewhere.display()),
         )
         .unwrap();
         fs::write(common::at(&repo, "packs/demo/terms.csv"), terms("전장비")).unwrap();
