@@ -5,7 +5,7 @@
 
 Writes OUT_DIR/silverplate-vVERSION-TARGET.tar.gz, or .zip when TARGET is a Windows one, and prints
 its path. Under one top folder of the same name it holds, and nothing else: `silverplate` from
-BIN_DIR (`.exe` on Windows), README.md, LICENSE, CONTENT-LICENSE.md, docs/reference.md and the free
+BIN_DIR (`.exe` on Windows), README.md, README.ko.md, LICENSE, CONTENT-LICENSE.md, docs/reference.md and the free
 word lists in lists/ as committed at HEAD, and THIRD-PARTY-LICENSES.md for TARGET. Every entry is
 dated at HEAD's commit time, so one commit gives one archive.
 """
@@ -20,7 +20,7 @@ import tempfile
 import time
 import zipfile
 
-COMMITTED = ["README.md", "LICENSE", "CONTENT-LICENSE.md", "docs/reference.md", "lists"]
+COMMITTED = ["README.md", "README.ko.md", "LICENSE", "CONTENT-LICENSE.md", "docs/reference.md", "lists"]
 
 
 def git(args, root):

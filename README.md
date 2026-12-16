@@ -1,6 +1,13 @@
 # silverplate
 
+[한국어](README.ko.md)
+
 > A word fitly spoken is like apples of gold in pictures of silver. (Proverbs 25:11)
+
+**For each purpose, your AI checks its answer against the words you chose and fixes it before it
+answers.** Set the words to use and the words to avoid for each kind of writing, such as a résumé,
+interview notes, a blog or a report, and the AI checks its draft against those lists and fixes what
+they flag before it replies.
 
 silverplate checks Korean and English drafts on your computer against word lists for a named
 reader. You keep lists of words to replace, terms to explain at first use, and words to keep as
@@ -16,8 +23,22 @@ only the words in the active lists: silverplate does not judge grammar or facts,
 measured gain in reader understanding, and is not a tool for evading AI detectors.
 
 It comes as a Claude Desktop extension for Macs with Apple chips (no Terminal needed) and as one
-program, `silverplate`, with a command-line checker, an editor server (LSP) and an MCP server for
-AI apps such as Claude Code and Claude Desktop.
+program, `silverplate`, for macOS, Linux and Windows, with a command-line checker, an editor server
+(LSP) and an MCP server for AI apps such as Claude Code and Claude Desktop.
+
+## Ask in normal words
+
+Once silverplate is connected to your AI app (see [Install in Claude Desktop](#install-in-claude-desktop-macos-apple-chips)
+or [Connect your AI app](#5-connect-your-ai-app)), ask in your own words, in Korean or English:
+
+| You say | What happens |
+|---|---|
+| "이력서 작성 중인데, 검토해줘" (I am writing my résumé; please review it.) | The AI checks the draft with silverplate. The free lists flag stock openings and closings, empty frames and stiff, translated-sounding phrasing, and the AI rewrites those lines in plainer words. The facts in the résumé stay yours to check. |
+| "면접 준비를 위한 내용인데 확인해줘" (These are notes for an interview; please check them.) | The same check, so that the answers you prepare say what you mean in plain words rather than stock phrases. |
+| "블로그 작성용인데, 너무 어려운지 확인해" (This is for my blog; check whether it is too hard.) | silverplate flags the words in your lists that the reader may not know: words to replace, and terms to explain at their first use. When you say a word is too hard for your blog's readers, the AI shows the row it would add to a pack of your own for the blog, and adds it after you agree. |
+| "보고서를 평소 내가 사용하는 단어들 기준으로 수정해" (Revise this report with the words I usually use.) | Your personal rows hold the words you use: words to keep as written, and words to use instead. The AI checks the report against them and revises it. When you correct a word, the AI shows the personal row it would add, adds it after you agree, and the next check uses it. |
+
+silverplate checks only the words in the active lists; the rest of the review is the AI's own.
 
 ## Privacy
 
@@ -28,7 +49,7 @@ reference, reads shared lists from a GitLab project and can send word suggestion
 an example sentence.)
 
 Each check adds a line to a local record (`$XDG_STATE_HOME/silverplate/`, by default
-`~/.local/state/silverplate/`): the document's path or the name you gave it, a hash of the
+`~/.local/state/silverplate/`, on Windows `%USERPROFILE%\.local\state\silverplate\`): the document's path or the name you gave it, a hash of the
 checked text, the reader and packs in use, and for each list row that matched, its term and how
 many times it matched. With it you can see later which findings you accepted and which you
 overrode. It never holds the text of your drafts; besides list terms, the only words it can hold
@@ -36,16 +57,20 @@ are those of a personal row you add: its term, the words to use instead and the 
 
 ## Status
 
-Version `0.1.0`. The Claude Desktop extension (`silverplate.mcpb`) is built and tested on macOS for
-Macs with Apple chips (Apple Silicon). Intel Macs and Windows are not supported yet. The
-command-line program builds from source with Rust on macOS; it should build on Linux too, though
-Linux has not been tested yet.
+Version `0.1.0`. The program is built and tested for five systems: macOS on Apple chips and on
+Intel, Linux on x86_64 and arm64, and Windows on x86_64 (see
+[Download the program](#download-the-program-macos-linux-windows)). The Claude Desktop extension
+(`silverplate.mcpb`) is for Macs with Apple chips only; on Intel Macs, Linux and Windows, connect
+the program to your AI app by hand (see [Connect your AI app](#5-connect-your-ai-app)). An AI app
+moves to a newer program by itself on macOS and Linux only; on Windows, restart the AI app after
+an update.
 
 ## Install in Claude Desktop (macOS, Apple chips)
 
 1. Download `silverplate.mcpb` from the
    [Releases](https://github.com/ie-on-ai/silverplate/releases) page. Each release also publishes
-   `silverplate.mcpb.sha256` so you can verify the file before installing.
+   `SHA256SUMS` so you can verify the file before installing (see
+   [Download the program](#download-the-program-macos-linux-windows)).
 2. Double-click `silverplate.mcpb` and click **Install** in Claude Desktop. Claude Desktop warns
    that the extension gets access to your computer and that its developer has not been verified by
    Anthropic; this is shown for every extension installed from a file.
@@ -100,9 +125,60 @@ for example when you tell Claude that a word is fine for one audience.
 A pack you share is public. Read its rows before you publish it, since packs often hold names and
 words from your own work.
 
-## Getting started from source (CLI, LSP and Claude Code)
+## Download the program (macOS, Linux, Windows)
+
+Each release on the [Releases page](https://github.com/ie-on-ai/silverplate/releases) carries the
+`silverplate` program built for five systems, ready to run without Rust or a C compiler:
+
+| System | Archive |
+|---|---|
+| macOS 11 or later, Apple chips | `silverplate-v0.1.0-aarch64-apple-darwin.tar.gz` |
+| macOS 11 or later, Intel | `silverplate-v0.1.0-x86_64-apple-darwin.tar.gz` |
+| Linux, x86_64 | `silverplate-v0.1.0-x86_64-unknown-linux-musl.tar.gz` |
+| Linux, arm64 | `silverplate-v0.1.0-aarch64-unknown-linux-musl.tar.gz` |
+| Windows, x86_64 | `silverplate-v0.1.0-x86_64-pc-windows-msvc.zip` |
+
+The Linux programs are linked statically, so they run on any distribution, and the Windows program
+carries the C runtime, so it needs no Visual C++ Redistributable. Each archive holds the program,
+this README and its Korean version, the licenses, `docs/reference.md`, the four free lists in `lists/`, and
+`THIRD-PARTY-LICENSES.md` (the notices of the libraries built into the program and, in the Linux
+archives, of musl, the C library linked in). The
+[release workflow](.github/workflows/release.yml) builds each one on a GitHub-hosted machine of its
+own system, after the tests have passed there, and runs it from the archive before the release.
+`SHA256SUMS` gives the SHA-256 of each file.
+
+On macOS and Linux, with the archive and `SHA256SUMS` in one folder:
+
+```sh
+shasum -a 256 -c SHA256SUMS --ignore-missing   # macOS; on Linux: sha256sum -c SHA256SUMS --ignore-missing
+tar -xzf silverplate-v0.1.0-aarch64-apple-darwin.tar.gz
+cd silverplate-v0.1.0-aarch64-apple-darwin
+./silverplate --version
+./silverplate check --lists-dir lists README.md
+```
+
+On Windows, in PowerShell:
+
+```powershell
+Get-FileHash -Algorithm SHA256 silverplate-v0.1.0-x86_64-pc-windows-msvc.zip   # compare with its line in SHA256SUMS
+Expand-Archive silverplate-v0.1.0-x86_64-pc-windows-msvc.zip -DestinationPath .
+cd silverplate-v0.1.0-x86_64-pc-windows-msvc
+.\silverplate.exe --version
+.\silverplate.exe check --lists-dir lists README.md
+```
+
+The program is not signed. When macOS will not open `silverplate` because it cannot check it for
+malicious software, remove the mark the download left: `xattr -d com.apple.quarantine silverplate`.
+When Windows SmartScreen stops the program, choose "More info", then "Run anyway".
+
+Put the program in a folder on your `PATH` to run it as `silverplate`, then continue with step 2
+below; the archive's `lists` folder is the one to copy there or to pass with `--lists-dir`.
+
+## Getting started from source (CLI, LSP and AI apps)
 
 ### 1. Install
+
+To skip building, download the program instead (see above).
 
 Install Rust from <https://rustup.rs> if you do not have it, then open a new terminal so that
 `cargo` is on your `PATH`. silverplate builds with the latest stable Rust: if your Rust came from
@@ -117,9 +193,9 @@ cargo install --path . --locked
 
 This puts `silverplate` in `~/.cargo/bin`.
 
-To update, run the same `cargo install` again. AI apps that already run silverplate move to the
-new version by themselves before their next check; an editor shows a message asking you to
-restart silverplate there.
+To update, run the same `cargo install` again. On macOS and Linux, AI apps that already run
+silverplate move to the new version by themselves before their next check; on Windows, restart the
+AI app. An editor shows a message asking you to restart silverplate there.
 
 ### 2. Add word lists
 
@@ -130,6 +206,14 @@ and one for Korean), copy `examples/config/`:
 ```sh
 dir="${XDG_CONFIG_HOME:-$HOME/.config}/silverplate"
 [ -e "$dir/config.toml" ] || { mkdir -p "$dir" && cp -R examples/config/. "$dir/"; }
+```
+
+On Windows the config folder is `%USERPROFILE%\.config\silverplate` (or
+`%XDG_CONFIG_HOME%\silverplate` when that variable is set). In PowerShell:
+
+```powershell
+$dir = "$env:USERPROFILE\.config\silverplate"
+if (-not (Test-Path "$dir\config.toml")) { New-Item -ItemType Directory -Force $dir | Out-Null; Copy-Item -Recurse examples\config\* $dir }
 ```
 
 To use the four free lists instead, copy `lists/` into that folder, or
@@ -190,6 +274,9 @@ Claude Code:
 claude mcp add --scope user silverplate -- "$(command -v silverplate)" mcp
 ```
 
+On Windows, give the program's full path instead, for example
+`claude mcp add --scope user silverplate -- C:\Tools\silverplate.exe mcp`.
+
 Claude Desktop (macOS) without the `.mcpb` extension starts servers without your shell's `PATH` and
 does not expand `~`, so it needs the absolute path. Run `command -v silverplate`, put the path it
 prints in the `silverplate` entry of
@@ -203,7 +290,9 @@ prints in the `silverplate` entry of
 }
 ```
 
-If the file already has an `mcpServers` section, add the `silverplate` entry inside it. On Linux,
+If the file already has an `mcpServers` section, add the `silverplate` entry inside it. On Windows,
+the file is `%APPDATA%\Claude\claude_desktop_config.json`, and the path in it is written with
+doubled backslashes, such as `"C:\\Tools\\silverplate.exe"`. On Linux,
 use Claude Code or another MCP app: any app that starts MCP servers over standard input and output
 can run `silverplate mcp`.
 
