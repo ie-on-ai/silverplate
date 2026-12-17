@@ -147,6 +147,8 @@ this README and its Korean version, the licenses, `docs/reference.md`, the four 
 archives, of musl, the C library linked in). The
 [release workflow](.github/workflows/release.yml) builds each one on a GitHub-hosted machine of its
 own system, after the tests have passed there, and runs it from the archive before the release.
+The Apple-chip archive and the Claude Desktop extension of v0.1.1 are the exception: no GitHub Mac
+with an Apple chip was free, so they were built on the maintainer's own Mac with the same steps.
 `SHA256SUMS` gives the SHA-256 of each file.
 
 On macOS and Linux, with the archive and `SHA256SUMS` in one folder:

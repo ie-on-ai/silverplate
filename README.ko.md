@@ -137,7 +137,9 @@ Visual C++ 재배포 패키지가 필요 없습니다. 각 압축 파일에는 �
 `docs/reference.md`, `lists/`의 무료 목록 네 개, `THIRD-PARTY-LICENSES.md`(프로그램에 들어간 라이브러리의
 고지와, Linux 압축 파일에서는 함께 링크한 C 라이브러리 musl의 고지)가 들어 있습니다.
 [릴리스 워크플로](.github/workflows/release.yml)는 각 파일을 해당 시스템의 GitHub 호스팅 머신에서, 그
-머신에서 테스트를 통과한 뒤에 빌드하고, 릴리스 전에 압축 파일에서 꺼내 실행해 봅니다. `SHA256SUMS`에는
+머신에서 테스트를 통과한 뒤에 빌드하고, 릴리스 전에 압축 파일에서 꺼내 실행해 봅니다. v0.1.1의 Apple 칩용
+압축 파일과 Claude Desktop 확장 프로그램은 예외입니다. GitHub에 비어 있는 Apple 칩 Mac이 없어서 관리자의
+Mac에서 같은 단계로 빌드했습니다. `SHA256SUMS`에는
 각 파일의 SHA-256이 있습니다.
 
 macOS와 Linux에서는 압축 파일과 `SHA256SUMS`를 한 폴더에 두고 다음을 실행합니다.
