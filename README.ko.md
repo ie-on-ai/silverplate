@@ -56,7 +56,7 @@ Windows에서는 `%USERPROFILE%\.local\state\silverplate\`)에 한 줄이 추가
 
 ## 현황
 
-버전 `0.1.0`. 프로그램은 다섯 가지 시스템용으로 빌드하고 테스트했습니다. Apple 칩과 Intel의 macOS,
+버전 `0.1.1`. 프로그램은 다섯 가지 시스템용으로 빌드하고 테스트했습니다. Apple 칩과 Intel의 macOS,
 x86_64와 arm64의 Linux, x86_64의 Windows입니다([프로그램 다운로드](#프로그램-다운로드-macos-linux-windows)
 참조). Claude Desktop 확장 프로그램(`silverplate.mcpb`)은 Apple 칩 Mac 전용입니다. Intel Mac, Linux,
 Windows에서는 프로그램을 AI 앱에 직접 연결합니다([AI 앱 연결](#5-ai-앱-연결) 참조). macOS와 Linux에서는
@@ -126,11 +126,11 @@ AI 글쓰기 습관은 여러 목록 가운데 하나이며, 사람이 읽기에
 
 | 시스템 | 압축 파일 |
 |---|---|
-| macOS 11 이상, Apple 칩 | `silverplate-v0.1.0-aarch64-apple-darwin.tar.gz` |
-| macOS 11 이상, Intel | `silverplate-v0.1.0-x86_64-apple-darwin.tar.gz` |
-| Linux, x86_64 | `silverplate-v0.1.0-x86_64-unknown-linux-musl.tar.gz` |
-| Linux, arm64 | `silverplate-v0.1.0-aarch64-unknown-linux-musl.tar.gz` |
-| Windows, x86_64 | `silverplate-v0.1.0-x86_64-pc-windows-msvc.zip` |
+| macOS 11 이상, Apple 칩 | `silverplate-v0.1.1-aarch64-apple-darwin.tar.gz` |
+| macOS 11 이상, Intel | `silverplate-v0.1.1-x86_64-apple-darwin.tar.gz` |
+| Linux, x86_64 | `silverplate-v0.1.1-x86_64-unknown-linux-musl.tar.gz` |
+| Linux, arm64 | `silverplate-v0.1.1-aarch64-unknown-linux-musl.tar.gz` |
+| Windows, x86_64 | `silverplate-v0.1.1-x86_64-pc-windows-msvc.zip` |
 
 Linux 프로그램은 필요한 라이브러리를 모두 포함하고 있어 어느 배포판에서나 바로 실행되고, Windows 프로그램은 C 런타임을 포함하므로
 Visual C++ 재배포 패키지가 필요 없습니다. 각 압축 파일에는 프로그램, 이 README와 영어판, 라이선스,
@@ -144,8 +144,8 @@ macOS와 Linux에서는 압축 파일과 `SHA256SUMS`를 한 폴더에 두고 �
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing   # macOS; Linux에서는 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf silverplate-v0.1.0-aarch64-apple-darwin.tar.gz
-cd silverplate-v0.1.0-aarch64-apple-darwin
+tar -xzf silverplate-v0.1.1-aarch64-apple-darwin.tar.gz
+cd silverplate-v0.1.1-aarch64-apple-darwin
 ./silverplate --version
 ./silverplate check --lists-dir lists README.ko.md
 ```
@@ -153,9 +153,9 @@ cd silverplate-v0.1.0-aarch64-apple-darwin
 Windows에서는 PowerShell에서 다음을 실행합니다.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 silverplate-v0.1.0-x86_64-pc-windows-msvc.zip   # SHA256SUMS의 해당 줄과 비교
-Expand-Archive silverplate-v0.1.0-x86_64-pc-windows-msvc.zip -DestinationPath .
-cd silverplate-v0.1.0-x86_64-pc-windows-msvc
+Get-FileHash -Algorithm SHA256 silverplate-v0.1.1-x86_64-pc-windows-msvc.zip   # SHA256SUMS의 해당 줄과 비교
+Expand-Archive silverplate-v0.1.1-x86_64-pc-windows-msvc.zip -DestinationPath .
+cd silverplate-v0.1.1-x86_64-pc-windows-msvc
 .\silverplate.exe --version
 .\silverplate.exe check --lists-dir lists README.ko.md
 ```

@@ -59,7 +59,7 @@ are those of a personal row you add: its term, the words to use instead and the 
 
 ## Status
 
-Version `0.1.0`. The program is built and tested for five systems: macOS on Apple chips and on
+Version `0.1.1`. The program is built and tested for five systems: macOS on Apple chips and on
 Intel, Linux on x86_64 and arm64, and Windows on x86_64 (see
 [Download the program](#download-the-program-macos-linux-windows)). The Claude Desktop extension
 (`silverplate.mcpb`) is for Macs with Apple chips only; on Intel Macs, Linux and Windows, connect
@@ -134,11 +134,11 @@ Each release on the [Releases page](https://github.com/ie-on-ai/silverplate/rele
 
 | System | Archive |
 |---|---|
-| macOS 11 or later, Apple chips | `silverplate-v0.1.0-aarch64-apple-darwin.tar.gz` |
-| macOS 11 or later, Intel | `silverplate-v0.1.0-x86_64-apple-darwin.tar.gz` |
-| Linux, x86_64 | `silverplate-v0.1.0-x86_64-unknown-linux-musl.tar.gz` |
-| Linux, arm64 | `silverplate-v0.1.0-aarch64-unknown-linux-musl.tar.gz` |
-| Windows, x86_64 | `silverplate-v0.1.0-x86_64-pc-windows-msvc.zip` |
+| macOS 11 or later, Apple chips | `silverplate-v0.1.1-aarch64-apple-darwin.tar.gz` |
+| macOS 11 or later, Intel | `silverplate-v0.1.1-x86_64-apple-darwin.tar.gz` |
+| Linux, x86_64 | `silverplate-v0.1.1-x86_64-unknown-linux-musl.tar.gz` |
+| Linux, arm64 | `silverplate-v0.1.1-aarch64-unknown-linux-musl.tar.gz` |
+| Windows, x86_64 | `silverplate-v0.1.1-x86_64-pc-windows-msvc.zip` |
 
 The Linux programs are linked statically, so they run on any distribution, and the Windows program
 carries the C runtime, so it needs no Visual C++ Redistributable. Each archive holds the program,
@@ -153,8 +153,8 @@ On macOS and Linux, with the archive and `SHA256SUMS` in one folder:
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing   # macOS; on Linux: sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf silverplate-v0.1.0-aarch64-apple-darwin.tar.gz
-cd silverplate-v0.1.0-aarch64-apple-darwin
+tar -xzf silverplate-v0.1.1-aarch64-apple-darwin.tar.gz
+cd silverplate-v0.1.1-aarch64-apple-darwin
 ./silverplate --version
 ./silverplate check --lists-dir lists README.md
 ```
@@ -162,9 +162,9 @@ cd silverplate-v0.1.0-aarch64-apple-darwin
 On Windows, in PowerShell:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 silverplate-v0.1.0-x86_64-pc-windows-msvc.zip   # compare with its line in SHA256SUMS
-Expand-Archive silverplate-v0.1.0-x86_64-pc-windows-msvc.zip -DestinationPath .
-cd silverplate-v0.1.0-x86_64-pc-windows-msvc
+Get-FileHash -Algorithm SHA256 silverplate-v0.1.1-x86_64-pc-windows-msvc.zip   # compare with its line in SHA256SUMS
+Expand-Archive silverplate-v0.1.1-x86_64-pc-windows-msvc.zip -DestinationPath .
+cd silverplate-v0.1.1-x86_64-pc-windows-msvc
 .\silverplate.exe --version
 .\silverplate.exe check --lists-dir lists README.md
 ```
