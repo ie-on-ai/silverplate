@@ -93,11 +93,22 @@ def run(cmd, what, **kwargs):
     return done.stdout
 
 
-def rustflags(home, root, given):
+def builder_folders(home, root, env):
+    """(folder, name it is mapped to) for each folder of this computer whose path the compiler
+    may write into the program: the home folder, cargo's and rustup's own folders when they are
+    set (they may lie outside the home folder), and the repo. The repo is last: of the prefixes
+    that match a path, the compiler uses the last one."""
+    folders = [(Path(home), "/home")]
+    for name, mapped in (("CARGO_HOME", "/cargo"), ("RUSTUP_HOME", "/rustup")):
+        if env.get(name):
+            folders.append((Path(env[name]), mapped))
+    return [*folders, (Path(root), "/silverplate")]
+
+
+def rustflags(home, root, given, env=None):
     """RUSTFLAGS that keep the builder's folders out of the program: the compiler
-    writes source paths into it, and the program is published. The last prefix
-    that matches a path is the one used, so the repo follows the home folder."""
-    remap = [f"--remap-path-prefix={home}=/home", f"--remap-path-prefix={root}=/silverplate"]
+    writes source paths into it, and the program is published."""
+    remap = [f"--remap-path-prefix={folder}={mapped}" for folder, mapped in builder_folders(home, root, env or {})]
     return " ".join([given, *remap]).strip()
 
 
@@ -114,14 +125,14 @@ def check_no_private_path(program, folders):
 def build_program(stage):
     """Builds the program for Apple chips, without the hosted checker, into `stage`."""
     env = dict(os.environ)
-    env["RUSTFLAGS"] = rustflags(Path.home(), ROOT, env.get("RUSTFLAGS", ""))
+    env["RUSTFLAGS"] = rustflags(Path.home(), ROOT, env.get("RUSTFLAGS", ""), env)
     run(["cargo", "build", "--release", "--no-default-features", "--target", TARGET],
         "cargo build", cwd=ROOT, env=env)
     program = stage / "server" / "silverplate"
     program.parent.mkdir(parents=True)
     shutil.copy2(ROOT / "target" / TARGET / "release" / "silverplate", program)
     program.chmod(0o755)
-    check_no_private_path(program, [Path.home(), ROOT])
+    check_no_private_path(program, [folder for folder, _ in builder_folders(Path.home(), ROOT, env)])
     archs = run(["lipo", "-archs", str(program)], "lipo").strip()
     if archs != "arm64":
         raise Failed(f"{program}: built for `{archs}`, not arm64")

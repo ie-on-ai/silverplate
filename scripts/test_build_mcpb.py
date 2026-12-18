@@ -82,6 +82,21 @@ class PrivatePaths(unittest.TestCase):
         flags = self.build.rustflags(self.home, self.root, "-C target-cpu=apple-m1")
         self.assertTrue(flags.startswith("-C target-cpu=apple-m1 --remap-path-prefix="), flags)
 
+    def test_cargo_and_rustup_folders_outside_the_home_are_mapped_away_too(self):
+        env = {"CARGO_HOME": "/scratch/cargo", "RUSTUP_HOME": "/scratch/rustup"}
+        folders = self.build.builder_folders(self.home, self.root, env)
+        self.assertEqual([str(f) for f, _ in folders],
+                         ["/opt/builder", "/scratch/cargo", "/scratch/rustup", "/opt/builder/src/silverplate"])
+        flags = self.build.rustflags(self.home, self.root, "", env).split()
+        self.assertIn("--remap-path-prefix=/scratch/cargo=/cargo", flags)
+        self.assertIn("--remap-path-prefix=/scratch/rustup=/rustup", flags)
+        # The repo is last: the last prefix that matches a path is the one used.
+        self.assertEqual(flags[-1], "--remap-path-prefix=/opt/builder/src/silverplate=/silverplate")
+
+    def test_unset_or_empty_cargo_and_rustup_folders_are_left_out(self):
+        folders = self.build.builder_folders(self.home, self.root, {"CARGO_HOME": ""})
+        self.assertEqual([str(f) for f, _ in folders], ["/opt/builder", "/opt/builder/src/silverplate"])
+
     def test_a_program_holding_the_builders_home_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             program = Path(tmp) / "program"

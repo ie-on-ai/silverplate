@@ -1,0 +1,75 @@
+# Lists a release in the MCP Registry as server.json describes it, with the release's own
+# extension: the version, the download address and the SHA-256 of silverplate.mcpb are written
+# into server.json here, from the release, so the entry cannot name another file. It runs when a
+# release is published, so never for a draft. It can also be run by hand for a release that is
+# already out; by hand it only checks unless `publish` is ticked.
+# (From the engineer-ontology registry workflow.)
+name: mcp-registry
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, such as v0.1.1
+        type: string
+        required: true
+      publish:
+        description: List it in the registry (not ticked = check only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  entry:
+    name: registry entry
+    if: github.repository == 'ie-on-ai/silverplate' && (github.event_name == 'workflow_dispatch' || !github.event.release.prerelease)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      PUBLISH: ${{ github.event_name == 'release' || inputs.publish }}
+      MCP_PUBLISHER_VERSION: "1.8.33"
+      MCP_PUBLISHER_SHA256: 826bc9bcb14468966d32860c3009b1f47457ada2a07315d33e7a48efebb423d2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The release's extension
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dl -p silverplate.mcpb -p SHA256SUMS
+          (cd dl && sha256sum --check --ignore-missing SHA256SUMS)
+          grep -q '  silverplate.mcpb$' dl/SHA256SUMS
+
+      - name: server.json for this release
+        run: |
+          set -euo pipefail
+          v="${TAG#v}"
+          sha=$(sha256sum dl/silverplate.mcpb | cut -d' ' -f1)
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/silverplate.mcpb"
+          jq --arg v "$v" --arg url "$url" --arg sha "$sha" \
+            '.version = $v | .packages[0].identifier = $url | .packages[0].fileSha256 = $sha' server.json > stamped.json
+          mv stamped.json server.json
+          cat server.json
+
+      - name: List it in the MCP Registry
+        if: env.PUBLISH == 'true'
+        run: |
+          set -euo pipefail
+          url="https://github.com/modelcontextprotocol/registry/releases/download/v$MCP_PUBLISHER_VERSION/mcp-publisher_linux_amd64.tar.gz"
+          curl --proto '=https' --tlsv1.2 -sSfL -o mcp-publisher.tar.gz "$url"
+          echo "$MCP_PUBLISHER_SHA256  mcp-publisher.tar.gz" | sha256sum --check
+          tar -xzf mcp-publisher.tar.gz mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish --skip-existing
