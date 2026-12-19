@@ -2537,3 +2537,183 @@ fn check_with_an_incomplete_lists_folder_is_a_usage_error() {
     assert!(err(&o).contains("empty-lists"), "{}", err(&o));
     assert!(out(&o).is_empty());
 }
+
+#[test]
+fn personal_add_regex_and_pack_round_trip() {
+    let t = TempDir::new().unwrap();
+    jae_setup(t.path());
+    let draft = t.path().join("draft.md");
+    fs::write(&draft, "We provide tools and provided logs.\n").unwrap();
+    let rx = r"provid(?:e[ds]?|ing)\b";
+
+    // --pack-name without --pack is refused.
+    let o = run(
+        &["personal", "add", "provide", "--use", "give", "--all", "--pack-name", "My voice"],
+        t.path(),
+        None,
+    );
+    assert_eq!(code(&o), 2);
+    assert!(err(&o).contains("pack"), "{}", err(&o));
+
+    // Invalid regex is refused before preview or write.
+    let o = run(
+        &["personal", "add", "provide", "--regex", "(bad", "--use", "give", "--pack", "my-voice", "--pack-name", "My voice"],
+        t.path(),
+        None,
+    );
+    assert_eq!(code(&o), 2);
+    assert!(!common::at(t.path(), "xdg/silverplate/personal/packs/my-voice").exists());
+
+    // Preview writes nothing.
+    let o = run(
+        &[
+            "personal", "add", "provide", "--regex", rx, "--use", "give",
+            "--pack", "my-voice", "--pack-name", "My voice",
+            "--preview", draft.to_str().unwrap(),
+        ],
+        t.path(),
+        None,
+    );
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    assert!(out(&o).contains("1 findings"), "{}", out(&o));
+    assert!(!common::at(t.path(), "xdg/silverplate/personal/packs/my-voice").exists());
+
+    // Add creates the pack and check --pack matches both inflections.
+    let o = run(
+        &[
+            "personal", "add", "provide", "--regex", rx, "--use", "give",
+            "--pack", "my-voice", "--pack-name", "My voice", "--by", "voice",
+        ],
+        t.path(),
+        None,
+    );
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    assert!(out(&o).contains("pack my-voice"), "{}", out(&o));
+
+    let o = run(
+        &["check", "--no-record", "--pack", "my-voice", draft.to_str().unwrap()],
+        t.path(),
+        None,
+    );
+    assert_eq!(code(&o), 1, "{}", err(&o));
+    assert!(out(&o).contains("provide → give"), "{}", out(&o));
+
+    // List filters to the pack, and refuses unknown packs.
+    let o = run(&["personal", "list", "--pack", "my-voice"], t.path(), None);
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    assert!(out(&o).contains("pack my-voice: provide → give"), "{}", out(&o));
+    let o = run(&["personal", "list", "--pack", "no-such-pack"], t.path(), None);
+    assert_eq!(code(&o), 2);
+    assert!(err(&o).contains("no-such-pack"), "{}", err(&o));
+
+    // Collision with an existing word-list pack id (`demo` from jae_setup).
+    let o = run(
+        &["personal", "add", "provide", "--use", "give", "--pack", "demo", "--pack-name", "Demo"],
+        t.path(),
+        None,
+    );
+    assert_eq!(code(&o), 2, "{}", err(&o));
+    assert!(err(&o).contains("demo"), "{}", err(&o));
+
+    // Removing from an unknown pack is an error naming the pack.
+    let o = run(&["personal", "remove", "provide", "--pack", "no-such-pack"], t.path(), None);
+    assert_eq!(code(&o), 2);
+    assert!(err(&o).contains("no-such-pack"), "{}", err(&o));
+
+    // Remove the last row deletes the pack and prints the pack-removed note.
+    let o = run(&["personal", "remove", "provide", "--pack", "my-voice"], t.path(), None);
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    assert!(out(&o).contains("removed pack my-voice"), "{}", out(&o));
+    assert!(!common::at(t.path(), "xdg/silverplate/personal/packs/my-voice").exists());
+}
+
+#[test]
+fn voice_scan_reports_proposals_draft_hits_and_writes_nothing() {
+    let t = TempDir::new().unwrap();
+    let lists = lists_folder(t.path());
+    fs::create_dir_all(lists.join("voice")).unwrap();
+    fs::write(
+        lists.join("voice/en.csv"),
+        "cluster,term,regex,note\n\
+         en/give,give,\\bgiv(?:e|es|en|ing)\\b,plain\n\
+         en/give,provide,\\bprovid(?:e[ds]?|ing)\\b,formal\n",
+    )
+    .unwrap();
+    fs::write(
+        lists.join("voice/ko.csv"),
+        "cluster,term,regex,note\n\
+         ko/use,쓰다,(?:쓰[고면서지]|쓴|쓸|씁니다|써[서요]?|썼(?:습니다|다)?),plain\n\
+         ko/use,활용하다,활용(?:하[고면서는기지]|한|할|함|해[서요]?|했(?:습니다|다)?|합니),formal\n",
+    )
+    .unwrap();
+
+    let corpus = t.path().join("corpus");
+    fs::create_dir_all(&corpus).unwrap();
+    for i in 1..=5 {
+        fs::write(corpus.join(format!("en-{i}.md")), format!("We give concrete examples in note {i}.\n")).unwrap();
+        fs::write(corpus.join(format!("ko-{i}.md")), format!("이 글 {i}에서는 간단한 도구를 써서 확인했다.\n")).unwrap();
+    }
+    let draft = t.path().join("draft.md");
+    fs::write(&draft, "We provide detailed guidance here.\n").unwrap();
+
+    let o = run(
+        &[
+            "voice", "scan", corpus.to_str().unwrap(),
+            "--lists-dir", lists.to_str().unwrap(),
+            "--draft", draft.to_str().unwrap(),
+        ],
+        t.path(),
+        None,
+    );
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    let text = out(&o);
+    assert!(text.contains("5 ko"), "{text}");
+    assert!(text.contains("5 en"), "{text}");
+    assert!(text.contains("provide → give"), "{text}");
+    assert!(text.contains("활용하다 → 쓰다"), "{text}");
+    assert!(text.contains("line 1"), "{text}");
+
+    let o = run(
+        &[
+            "voice", "scan", corpus.to_str().unwrap(),
+            "--lists-dir", lists.to_str().unwrap(),
+            "--draft", draft.to_str().unwrap(),
+            "--json",
+        ],
+        t.path(),
+        None,
+    );
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    let v: serde_json::Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(v["summary"]["ko_docs"], 5);
+    assert_eq!(v["summary"]["en_docs"], 5);
+    assert!(v["proposals"].as_array().unwrap().len() == 2, "{v}");
+    let en = v["proposals"].as_array().unwrap().iter().find(|p| p["term"] == "provide").unwrap();
+    assert_eq!(en["draft_hits"][0]["line"], 1);
+    assert_eq!(en["draft_hits"][0]["matched"], "provide");
+    assert_eq!(en["status"], "proposed");
+    assert!(!v.to_string().contains(&corpus.display().to_string()), "{v}");
+
+    // Read-only: neither config nor state was created/modified.
+    assert!(!common::at(t.path(), "xdg/silverplate/personal").exists());
+    assert!(!common::at(t.path(), "state/silverplate/record.jsonl").exists());
+
+    // Standalone --clusters works without config.toml.
+    let solo = t.path().join("en.csv");
+    fs::write(
+        &solo,
+        "cluster,term,regex,note\n\
+         en/give,give,\\bgive\\b,plain\n\
+         en/give,provide,\\bprovide\\b,formal\n",
+    )
+    .unwrap();
+    let o = run(
+        &["voice", "scan", corpus.to_str().unwrap(), "--clusters", solo.to_str().unwrap(), "--language", "en", "--json"],
+        t.path(),
+        None,
+    );
+    assert_eq!(code(&o), 0, "{}", err(&o));
+    let v: serde_json::Value = serde_json::from_str(&out(&o)).unwrap();
+    assert_eq!(v["summary"]["en_docs"], 5);
+    assert_eq!(v["proposals"][0]["preferred"], "give");
+}

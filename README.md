@@ -59,7 +59,7 @@ are those of a personal row you add: its term, the words to use instead and the 
 
 ## Status
 
-Version `0.1.1`. The program is built and tested for five systems: macOS on Apple chips and on
+Version `0.2.0`. The program is built and tested for five systems: macOS on Apple chips and on
 Intel, Linux on x86_64 and arm64, and Windows on x86_64 (see
 [Download the program](#download-the-program-macos-linux-windows)). The Claude Desktop extension
 (`silverplate.mcpb`) is for Macs with Apple chips only; on Intel Macs, Linux and Windows, connect
@@ -105,6 +105,11 @@ you or your field belong in packs of your own (see "Install in Claude Desktop" a
 - `plain-en` — plain English replacements for wordy words and phrases.
 - `markup` — keeps reference entries (`[n] ...`) unchecked so citations stay in their own language.
 
+`lists/voice/` also holds starter synonym clusters (`ko.csv` and `en.csv`) for
+`silverplate voice scan` and the MCP `scan_voice` tool, which scan your past writing offline to
+find words you consistently prefer over common formal or AI substitutes and let you add approved
+rows (with regular expressions for inflected forms) to a personal pack or to all writing.
+
 Each row names the outside sources its idea came from; [CONTENT-LICENSE.md](CONTENT-LICENSE.md)
 lists them. AI-writing habits are one list among several, aimed at clearer prose for human readers. A clean
 result means only that no listed term was found. To propose a row or a fix for any free list, see
@@ -134,11 +139,11 @@ Each release on the [Releases page](https://github.com/ie-on-ai/silverplate/rele
 
 | System | Archive |
 |---|---|
-| macOS 11 or later, Apple chips | `silverplate-v0.1.1-aarch64-apple-darwin.tar.gz` |
-| macOS 11 or later, Intel | `silverplate-v0.1.1-x86_64-apple-darwin.tar.gz` |
-| Linux, x86_64 | `silverplate-v0.1.1-x86_64-unknown-linux-musl.tar.gz` |
-| Linux, arm64 | `silverplate-v0.1.1-aarch64-unknown-linux-musl.tar.gz` |
-| Windows, x86_64 | `silverplate-v0.1.1-x86_64-pc-windows-msvc.zip` |
+| macOS 11 or later, Apple chips | `silverplate-v0.2.0-aarch64-apple-darwin.tar.gz` |
+| macOS 11 or later, Intel | `silverplate-v0.2.0-x86_64-apple-darwin.tar.gz` |
+| Linux, x86_64 | `silverplate-v0.2.0-x86_64-unknown-linux-musl.tar.gz` |
+| Linux, arm64 | `silverplate-v0.2.0-aarch64-unknown-linux-musl.tar.gz` |
+| Windows, x86_64 | `silverplate-v0.2.0-x86_64-pc-windows-msvc.zip` |
 
 The Linux programs are linked statically, so they run on any distribution, and the Windows program
 carries the C runtime, so it needs no Visual C++ Redistributable. Each archive holds the program,
@@ -147,16 +152,14 @@ this README and its Korean version, the licenses, `docs/reference.md`, the four 
 archives, of musl, the C library linked in). The
 [release workflow](.github/workflows/release.yml) builds each one on a GitHub-hosted machine of its
 own system, after the tests have passed there, and runs it from the archive before the release.
-The Apple-chip archive and the Claude Desktop extension of v0.1.1 are the exception: no GitHub Mac
-with an Apple chip was free, so they were built on the maintainer's own Mac with the same steps.
 `SHA256SUMS` gives the SHA-256 of each file.
 
 On macOS and Linux, with the archive and `SHA256SUMS` in one folder:
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing   # macOS; on Linux: sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf silverplate-v0.1.1-aarch64-apple-darwin.tar.gz
-cd silverplate-v0.1.1-aarch64-apple-darwin
+tar -xzf silverplate-v0.2.0-aarch64-apple-darwin.tar.gz
+cd silverplate-v0.2.0-aarch64-apple-darwin
 ./silverplate --version
 ./silverplate check --lists-dir lists README.md
 ```
@@ -164,9 +167,9 @@ cd silverplate-v0.1.1-aarch64-apple-darwin
 On Windows, in PowerShell:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 silverplate-v0.1.1-x86_64-pc-windows-msvc.zip   # compare with its line in SHA256SUMS
-Expand-Archive silverplate-v0.1.1-x86_64-pc-windows-msvc.zip -DestinationPath .
-cd silverplate-v0.1.1-x86_64-pc-windows-msvc
+Get-FileHash -Algorithm SHA256 silverplate-v0.2.0-x86_64-pc-windows-msvc.zip   # compare with its line in SHA256SUMS
+Expand-Archive silverplate-v0.2.0-x86_64-pc-windows-msvc.zip -DestinationPath .
+cd silverplate-v0.2.0-x86_64-pc-windows-msvc
 .\silverplate.exe --version
 .\silverplate.exe check --lists-dir lists README.md
 ```

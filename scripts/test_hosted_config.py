@@ -145,6 +145,40 @@ class HostedConfig(unittest.TestCase):
         r = self.run_script()
         self.assertEqual(r.returncode, 2)
 
+    def test_copies_voice_csvs_without_comments(self):
+        vdir = self.repo / "voice"
+        vdir.mkdir()
+        (vdir / "ko.csv").write_text("# comment\ncluster,term,regex,note\nko/use,쓰다,,plain\nko/use,활용하다,,formal\n", encoding="utf-8")
+        (vdir / "en.csv").write_text("# comment\ncluster,term,regex,note\nen/use,use,,plain\nen/use,utilize,,formal\n", encoding="utf-8")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "voice")
+        r = self.run_script()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.out / "voice" / "ko.csv").read_text(encoding="utf-8"),
+                         "cluster,term,regex,note\nko/use,쓰다,,plain\nko/use,활용하다,,formal\n")
+        self.assertEqual((self.out / "voice" / "en.csv").read_text(encoding="utf-8"),
+                         "cluster,term,regex,note\nen/use,use,,plain\nen/use,utilize,,formal\n")
+
+    def test_refuses_voice_symlink_and_leftover_note(self):
+        vdir = self.repo / "voice"
+        vdir.mkdir()
+        (vdir / "en.csv").write_text("cluster,term,regex,note\nen/use,use,,plain\nen/use,utilize,,formal\n", encoding="utf-8")
+        (vdir / "link.csv").symlink_to("en.csv")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "voice link")
+        r = self.run_script()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("symlink", r.stderr)
+        self.assertFalse(self.out.exists())
+        (vdir / "link.csv").unlink()
+        (vdir / "en.csv").write_text("cluster,term,regex,note\nen/use,use,,approved by maintainer 2026-12-01\nen/use,utilize,,formal\n", encoding="utf-8")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "voice note")
+        r = self.run_script()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("voice/en.csv", r.stderr)
+        self.assertFalse(self.out.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

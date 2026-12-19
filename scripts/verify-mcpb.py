@@ -182,8 +182,9 @@ def session(unpacked, scratch, closed_network, passed):
         server.send({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
         tools = server.request(check, "tools/list", {})["tools"]
         names = [t["name"] for t in tools]
-        if "list_packs" not in names:
-            raise CheckFailed(check, f"no list_packs among the tools: {', '.join(names)}")
+        for required in ("list_packs", "scan_voice"):
+            if required not in names:
+                raise CheckFailed(check, f"no {required} among the tools: {', '.join(names)}")
         answers["server"] = init.get("serverInfo")
         answers["tools"] = names
         passed(check)

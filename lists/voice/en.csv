@@ -1,0 +1,116 @@
+cluster,term,regex,note
+en/use,use,\bus(?:e[ds]?|ing)\b,plain verb for using
+en/use,utilize,\butili[sz](?:e[ds]?|ing)\b,formal verb for using
+en/use,employ,\bemploy(?:s|ed|ing)?\b,formal verb for using
+en/use,leverage,\bleverag(?:e[ds]?|ing)\b,corporate verb for using
+en/find,find,\bf(?:ind(?:s|ing)?|ound)\b,plain verb for finding
+en/find,discover,\bdiscover(?:s|ed|ing)?\b,formal verb for finding
+en/find,identify,\bidentif(?:y|ies|ied|ying)\b,formal verb for finding
+en/find,uncover,\buncover(?:s|ed|ing)?\b,formal verb for uncovering
+en/find,locate,\blocat(?:e[ds]?|ing)\b,formal verb for locating
+en/show,show,\bshow(?:s|ed|n|ing)?\b,plain verb for showing
+en/show,demonstrate,\bdemonstrat(?:e[ds]?|ing)\b,formal verb for showing
+en/show,illustrate,\billustrat(?:e[ds]?|ing)\b,formal verb for showing
+en/show,exhibit,\bexhibit(?:s|ed|ing)?\b,formal verb for showing
+en/show,display,\bdisplay(?:s|ed|ing)?\b,neutral verb for displaying
+en/check,check,\bcheck(?:s|ed|ing)?\b,plain verb for checking
+en/check,verify,\bverif(?:y|ies|ied|ying)\b,formal verb for verifying
+en/check,validate,\bvalidat(?:e[ds]?|ing)\b,formal verb for validating
+en/check,inspect,\binspect(?:s|ed|ing)?\b,formal verb for inspecting
+en/check,examine,\bexamin(?:e[ds]?|ing)\b,formal verb for examining
+en/fix,fix,\bfix(?:es|ed|ing)?\b,plain verb for fixing
+en/fix,resolve,\bresolv(?:e[ds]?|ing)\b,formal verb for resolving
+en/fix,rectify,\brectif(?:y|ies|ied|ying)\b,formal verb for rectifying
+en/fix,remedy,\bremed(?:y|ies|ied|ying)\b,formal verb for remedying
+en/fix,address,\baddress(?:es|ed|ing)?\b,formal verb for addressing
+en/change,change,\bchang(?:e[ds]?|ing)\b,plain verb for changing
+en/change,modify,\bmodif(?:y|ies|ied|ying)\b,formal verb for modifying
+en/change,adjust,\badjust(?:s|ed|ing)?\b,formal verb for adjusting
+en/change,alter,\balter(?:s|ed|ing)?\b,formal verb for altering
+en/change,revise,\brevis(?:e[ds]?|ing)\b,formal verb for revising
+en/pick,pick,\bpick(?:s|ed|ing)?\b,plain verb for choosing
+en/pick,choose,\bcho(?:os(?:e[s]?|ing)|se[n]?)\b,neutral verb for choosing
+en/pick,select,\bselect(?:s|ed|ing)?\b,formal verb for selecting
+en/pick,opt for,\bopt(?:s|ed|ing)? for\b,formal phrase for choosing
+en/keep,keep,\bk(?:eep(?:s|ing)?|ept)\b,plain verb for keeping
+en/keep,retain,\bretain(?:s|ed|ing)?\b,formal verb for retaining
+en/keep,preserve,\bpreserv(?:e[ds]?|ing)\b,formal verb for preserving
+en/keep,maintain,\bmaintain(?:s|ed|ing)?\b,formal verb for maintaining
+en/set,set,\bset(?:s|ting)?\b,plain verb for setting
+en/set,configure,\bconfigur(?:e[ds]?|ing)\b,formal verb for configuring
+en/set,establish,\bestablish(?:es|ed|ing)?\b,formal verb for establishing
+en/set,define,\bdefin(?:e[ds]?|ing)\b,formal verb for defining
+en/tell,tell,\bt(?:ell(?:s|ing)?|old)\b,plain verb for telling
+en/tell,inform,\binform(?:s|ed|ing)?\b,formal verb for informing
+en/tell,notify,\bnotif(?:y|ies|ied|ying)\b,formal verb for notifying
+en/tell,advise,\badvis(?:e[ds]?|ing)\b,formal verb for advising
+en/ask,ask,\bask(?:s|ed|ing)?\b,plain verb for asking
+en/ask,request,\brequest(?:s|ed|ing)?\b,formal verb for asking
+en/ask,inquire,\b(?:in|en)quir(?:e[ds]?|ing)\b,formal verb for inquiring
+en/ask,solicit,\bsolicit(?:s|ed|ing)?\b,formal verb for soliciting
+en/write,write,\bwr(?:it(?:e[s]?|ing|ten)|ote)\b,plain verb for writing
+en/write,author,\bauthor(?:s|ed|ing)?\b,formal verb for authoring
+en/write,draft,\bdraft(?:s|ed|ing)?\b,neutral verb for drafting
+en/write,compose,\bcompos(?:e[ds]?|ing)\b,formal verb for composing
+en/run,run,\br(?:un(?:s|ning)?|an)\b,plain verb for running
+en/run,execute,\bexecut(?:e[ds]?|ing)\b,formal verb for executing
+en/run,operate,\boperat(?:e[ds]?|ing)\b,formal verb for operating
+en/run,conduct,\bconduct(?:s|ed|ing)?\b,formal verb for conducting
+en/make,make,\bma(?:k(?:e[s]?|ing)|de)\b,plain verb for making
+en/make,generate,\bgenerat(?:e[ds]?|ing)\b,formal verb for generating
+en/make,produce,\bproduc(?:e[ds]?|ing)\b,formal verb for producing
+en/make,construct,\bconstruct(?:s|ed|ing)?\b,formal verb for constructing
+en/make,fabricate,\bfabricat(?:e[ds]?|ing)\b,formal verb for fabricating
+en/get,get,\bg(?:et(?:s|ting)?|ot(?:ten)?)\b,plain verb for getting
+en/get,obtain,\bobtain(?:s|ed|ing)?\b,formal verb for obtaining
+en/get,acquire,\bacquir(?:e[ds]?|ing)\b,formal verb for acquiring
+en/get,retrieve,\bretriev(?:e[ds]?|ing)\b,formal verb for retrieving
+en/get,procure,\bprocur(?:e[ds]?|ing)\b,formal verb for procuring
+en/give,give,\bg(?:iv(?:e[s]?|ing|en)|ave)\b,plain verb for giving
+en/give,provide,\bprovid(?:e[ds]?|ing)\b,formal verb for providing
+en/give,supply,\bsuppl(?:y|ies|ied|ying)\b,formal verb for supplying
+en/give,furnish,\bfurnish(?:es|ed|ing)?\b,formal verb for furnishing
+en/give,grant,\bgrant(?:s|ed|ing)?\b,formal verb for granting
+en/start,start,\bstart(?:s|ed|ing)?\b,plain verb for starting
+en/start,begin,\bbeg(?:in(?:s|ning)?|an|un)\b,neutral verb for beginning
+en/start,commence,\bcommenc(?:e[ds]?|ing)\b,formal verb for starting
+en/start,initiate,\binitiat(?:e[ds]?|ing)\b,formal verb for starting
+en/stop,stop,\bstop(?:s|ped|ping)?\b,plain verb for stopping
+en/stop,halt,\bhalt(?:s|ed|ing)?\b,formal verb for stopping
+en/stop,cease,\bceas(?:e[ds]?|ing)\b,formal verb for stopping
+en/stop,terminate,\bterminat(?:e[ds]?|ing)\b,formal verb for stopping
+en/stop,discontinue,\bdiscontinu(?:e[ds]?|ing)\b,formal verb for stopping
+en/small,small,\bsmall(?:er|est)?\b,plain adjective for small
+en/small,minor,\bminor\b,formal adjective for small
+en/small,modest,\bmodest\b,formal adjective for small
+en/small,minimal,\bminimal\b,formal adjective for small
+en/small,slight,\bslight(?:er|est|ly)?\b,formal adjective for small
+en/clear,clear,\bclear(?:er|est|ly)?\b,plain adjective for clear
+en/clear,evident,\bevident(?:ly)?\b,formal adjective for clear
+en/clear,apparent,\bapparent(?:ly)?\b,formal adjective for clear
+en/clear,obvious,\bobvious(?:ly)?\b,formal adjective for clear
+en/clear,explicit,\bexplicit(?:ly)?\b,formal adjective for clear
+en/different,different,\bdifferent(?:ly)?\b,plain adjective for different
+en/different,distinct,\bdistinct(?:ly)?\b,formal adjective for distinct
+en/different,disparate,\bdisparate\b,formal adjective for disparate
+en/different,varied,\bvaried\b,formal adjective for varied
+en/same,same,\bsame\b,plain adjective for same
+en/same,identical,\bidentical(?:ly)?\b,formal adjective for same
+en/same,uniform,\buniform(?:ly)?\b,formal adjective for uniform
+en/same,equivalent,\bequivalent(?:ly)?\b,formal adjective for equivalent
+en/first,first,\bfirst(?:ly)?\b,plain ordinal or adverb
+en/first,initial,\binitial(?:ly)?\b,formal adjective or adverb
+en/first,primary,\bprimary\b,formal adjective
+en/first,preliminary,\bpreliminary\b,formal adjective
+en/however,however,\bhowever\b,formal connector
+en/however,nevertheless,\bnevertheless\b,formal connector
+en/however,nonetheless,\bnonetheless\b,formal connector
+en/however,yet,\byet\b,plain connector
+en/also,also,\balso\b,plain additive connector
+en/also,moreover,\bmoreover\b,formal additive connector
+en/also,furthermore,\bfurthermore\b,formal additive connector
+en/also,additionally,\badditionally\b,formal additive connector
+en/about,about,\babout\b,plain preposition
+en/about,regarding,\bregarding\b,formal preposition
+en/about,concerning,\bconcerning\b,formal preposition
+en/about,pertaining to,\bpertaining to\b,formal phrase

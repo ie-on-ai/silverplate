@@ -508,7 +508,8 @@ fn initialize_and_list_tools() {
             "list_personal_rows",
             "remove_personal_row",
             "record_summary",
-            "list_packs"
+            "list_packs",
+            "scan_voice"
         ]
     );
     let add_row = &tools[5]["inputSchema"]["properties"];
@@ -3068,7 +3069,8 @@ mod lists_folder {
                 "list_personal_rows",
                 "remove_personal_row",
                 "record_summary",
-                "list_packs"
+                "list_packs",
+                "scan_voice"
             ]
         );
         for tool in tools {
@@ -3517,5 +3519,179 @@ mod own_packs {
         let r = result(&mut server, "check_text", json!({"text": "플릿 점검", "packs": "blog"}));
         assert!(terms(&r).is_empty(), "{r}");
         assert_eq!(own(&mut server).len(), 1);
+    }
+}
+
+mod voice_tools {
+    use super::*;
+    use crate::lists_folder::started_with_lists;
+
+    fn terms(r: &Value) -> Vec<String> {
+        r["structuredContent"]["findings"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no findings: {r}"))
+            .iter()
+            .map(|f| f["term"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    fn write_voice_clusters(dir: &Path) {
+        fs::create_dir_all(dir.join("voice")).unwrap();
+        fs::write(
+            dir.join("voice/en.csv"),
+            "cluster,term,regex,note\n\
+             en/give,give,\\bgiv(?:e|es|en|ing)\\b,plain\n\
+             en/give,provide,\\bprovid(?:e[ds]?|ing)\\b,formal\n",
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn scan_voice_works_locally_and_with_lists_dir_and_is_read_only() {
+        let home = TempDir::new().unwrap();
+        let corpus = home.path().join("corpus");
+        fs::create_dir_all(&corpus).unwrap();
+        for i in 1..=5 {
+            fs::write(corpus.join(format!("p{i}.md")), "We give plain examples.\n").unwrap();
+        }
+        let draft_path = home.path().join("draft.md");
+        fs::write(&draft_path, "We provided detailed notes.\n").unwrap();
+
+        // Default local mode.
+        demo_config(home.path());
+        write_voice_clusters(&common::at(home.path(), ".config/silverplate"));
+        let mut server = started(home.path());
+        let tools = server.request(90, "tools/list", json!({}))["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .clone();
+        let tool = tools.iter().find(|t| t["name"] == "scan_voice").unwrap();
+        assert_eq!(tool["annotations"]["readOnlyHint"], true);
+        assert_eq!(tool["annotations"]["destructiveHint"], false);
+        assert_eq!(tool["annotations"]["idempotentHint"], true);
+        assert_eq!(tool["annotations"]["openWorldHint"], false);
+
+        let r = result(
+            &mut server,
+            "scan_voice",
+            json!({
+                "paths": [corpus.to_str().unwrap()],
+                "draft_path": draft_path.to_str().unwrap(),
+            }),
+        );
+        assert!(r.get("isError").is_none(), "{r}");
+        let sc = &r["structuredContent"];
+        assert_eq!(sc["clusters_source"], "lists/voice");
+        assert_eq!(sc["summary"]["en_docs"], 5);
+        assert_eq!(sc["proposals"][0]["preferred"], "give");
+        assert_eq!(sc["proposals"][0]["term"], "provide");
+        assert_eq!(sc["proposals"][0]["draft_hits"][0]["matched"], "provided");
+        assert_eq!(sc["proposals"][0]["draft_hits"][0]["line"], 1);
+        assert!(!common::at(home.path(), ".config/silverplate/personal").exists());
+        assert!(!common::at(home.path(), ".local/state/silverplate/record.jsonl").exists());
+
+        // Relative path, empty paths, min_docs 0, non-int min_docs, both draft and draft_path, unknown key.
+        for bad in [
+            json!({"paths": ["relative/dir"]}),
+            json!({"paths": []}),
+            json!({"paths": [corpus.to_str().unwrap()], "min_docs": 0}),
+            json!({"paths": [corpus.to_str().unwrap()], "min_docs": "4"}),
+            json!({"paths": [corpus.to_str().unwrap()], "draft": "x", "draft_path": draft_path.to_str().unwrap()}),
+            json!({"paths": [corpus.to_str().unwrap()], "extra": "x"}),
+        ] {
+            let msg = tool_error(&mut server, "scan_voice", bad.clone());
+            assert!(!msg.is_empty(), "{bad}");
+        }
+
+        // End-to-end: scan_voice -> add_personal_row (preview then write) -> check_text.
+        let rx = sc["proposals"][0]["regex"].as_str().unwrap().to_string();
+        let gloss = sc["proposals"][0]["gloss"].as_str().unwrap().to_string();
+        let bad_rx = tool_error(
+            &mut server,
+            "add_personal_row",
+            json!({
+                "term": "provide",
+                "regex": "(unclosed",
+                "kind": "replace",
+                "plain": gloss,
+                "pack": "my-voice",
+                "pack_name": "My voice",
+                "write": true,
+            }),
+        );
+        assert!(bad_rx.contains("regex"), "{bad_rx}");
+        let long_rx = tool_error(
+            &mut server,
+            "add_personal_row",
+            json!({
+                "term": "provide",
+                "regex": "a".repeat(501),
+                "kind": "replace",
+                "plain": gloss,
+                "pack": "my-voice",
+                "pack_name": "My voice",
+                "write": false,
+                "preview_text": "We provided notes.",
+            }),
+        );
+        assert!(long_rx.contains("500"), "{long_rx}");
+        assert!(!common::at(home.path(), ".config/silverplate/personal/packs/my-voice").exists());
+
+        let prev = result(
+            &mut server,
+            "add_personal_row",
+            json!({
+                "term": "provide",
+                "regex": rx,
+                "kind": "replace",
+                "plain": gloss,
+                "pack": "my-voice",
+                "pack_name": "My voice",
+                "preview_text": "We provided notes.",
+                "write": false,
+            }),
+        );
+        assert_eq!(prev["structuredContent"]["after"], 1, "{prev}");
+        assert!(!common::at(home.path(), ".config/silverplate/personal/packs/my-voice").exists());
+
+        let added = result(
+            &mut server,
+            "add_personal_row",
+            json!({
+                "term": "provide",
+                "regex": rx,
+                "kind": "replace",
+                "plain": gloss,
+                "pack": "my-voice",
+                "pack_name": "My voice",
+                "write": true,
+            }),
+        );
+        assert_eq!(added["structuredContent"]["written"], true, "{added}");
+
+        let checked = result(
+            &mut server,
+            "check_text",
+            json!({"text": "We provided notes.", "packs": "my-voice", "language": "en"}),
+        );
+        assert_eq!(terms(&checked), ["provide"], "{checked}");
+
+        // `--lists-dir` mode also exposes scan_voice and uses lists/voice.
+        let home2 = TempDir::new().unwrap();
+        let lists = home2.path().join("lists");
+        fs::create_dir_all(lists.join("packs/demo")).unwrap();
+        fs::write(lists.join("config.toml"), "default_packs = [\"packs/demo\"]\n").unwrap();
+        fs::write(lists.join("packs/demo/pack.toml"), "name = \"demo\"\nlists = [\"terms.csv\"]\n").unwrap();
+        fs::write(lists.join("packs/demo/terms.csv"), "term,regex,gloss,action\n플릿,,전장비,replace\n").unwrap();
+        write_voice_clusters(&lists);
+        let mut s2 = started_with_lists(home2.path(), &lists);
+        let r2 = result(
+            &mut s2,
+            "scan_voice",
+            json!({"paths": [corpus.to_str().unwrap()], "draft": "We provide more.\n"}),
+        );
+        assert_eq!(r2["structuredContent"]["proposals"][0]["draft_hits"][0]["matched"], "provide");
+        let list_res = s2.request(91, "tools/list", json!({}))["result"]["tools"].to_string();
+        assert!(!list_res.contains("packs repo") && !list_res.contains("suggest"), "{list_res}");
     }
 }

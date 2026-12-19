@@ -119,7 +119,10 @@ their yes. The writer may have packs of their own, for an audience such as a blo
 list_packs shows them; name one in packs when the draft is for that audience. When the writer \
 says a word is fine, hard, or better said another way for one audience, preview a row for their \
 pack with add_personal_row (pack, and pack_name for a new pack) and add it only after their yes. \
-When you call check_text or check_file, pass your own model name as `model`.";
+When you call check_text or check_file, pass your own model name as `model`. When the writer asks \
+to learn their voice from past writing, call scan_voice on the files or folders they name, show \
+the proposals (and any hits on a current draft), and call add_personal_row (with regex and an \
+explicit pack or all) only for rows the writer approves.";
 
 /// Sent at `initialize` by the hosted server.
 pub(crate) const HOSTED_INSTRUCTIONS: &str = "silverplate checks Korean and English drafts for \
@@ -644,18 +647,20 @@ mod tests {
     fn hosted_refuses_local_only_tools() {
         let config = example_config();
         let state = tempfile::tempdir().unwrap();
-        let reply = call_tool(
-            Mode::Hosted,
-            config.path(),
-            state.path(),
-            "add_personal_row",
-            json!({"term": "x", "kind": "keep"}),
-        );
-        assert_eq!(reply["error"]["code"], -32602);
-        assert!(reply["error"]["message"]
-            .as_str()
-            .unwrap()
-            .starts_with("unknown tool"));
+        for (tool, args) in [
+            ("add_personal_row", json!({"term": "x", "kind": "keep"})),
+            ("scan_voice", json!({"paths": ["/tmp"]})),
+        ] {
+            let reply = call_tool(Mode::Hosted, config.path(), state.path(), tool, args);
+            assert_eq!(reply["error"]["code"], -32602, "{tool}: {reply}");
+            assert!(
+                reply["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("unknown tool"),
+                "{tool}: {reply}"
+            );
+        }
     }
 
     #[test]

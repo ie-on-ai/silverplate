@@ -265,14 +265,17 @@ packs repo configured (local mode), it adds a personal row instead, live at once
 
 #### Personal rows and the record in the AI apps
 
-Five more tools work on this computer only:
+Six more tools work on this computer only (not in the hosted server):
 
-- `add_personal_row` adds a row (`term`, `kind` of `keep`, `replace` or `explain`, `plain`
+- `add_personal_row` adds a row (`term`, optional `regex`, `kind` of `keep`, `replace` or `explain`, `plain`
   for `replace`, and exactly one of `reader`, `all` and `pack`). Call it first with
   `write: false` (the default): it counts how many findings the row would change in
   `preview_path` or `preview_text` and writes nothing. Give the preview the `packs` the draft
   is checked with, so it counts what that check finds. Only the call with `write: true` adds
   the row. It also takes `sentence` and `document`, as `personal add` does.
+  - `regex` is an optional regular expression for matching inflected forms (such as from
+    `scan_voice`). It must be at most 500 bytes, have no line breaks, and compile cleanly before
+    previewing or saving.
   - `pack` is the id of a pack of your own (see "Packs of your own"). A new id makes the
     pack with this row and needs `pack_name`, the name you gave it, in any language. An
     existing pack keeps its name. An id that a pack of the word lists has is refused.
@@ -282,6 +285,13 @@ Five more tools work on this computer only:
 - `list_packs` lists the packs a check can name in `packs`, as
   `{packs: [{id, name, own, language}, …, {id, name, own, rows}]}`: the packs chosen by name
   in the word lists (`own: false`), then your own (`own: true`, with the number of rows).
+- `scan_voice` scans past documents or folders on this computer (read-only) against
+  `voice/{ko,en}.csv` clusters to find words the writer uses consistently instead of common
+  substitutes. It takes `paths` (required array of absolute paths) and optionally `language`
+  (`ko` or `en`), `min_docs` (integer `>= 1`), `draft` or `draft_path` (mutually exclusive),
+  `format`, and `pack` (to check kept or already-added status). It returns ranked proposals and
+  optional hits on the current draft; call `add_personal_row` only after the writer approves
+  each row.
 - `record_summary` gives what `silverplate record` prints, with an optional `since`.
 
 #### The golden apple prompt
@@ -368,17 +378,52 @@ removed from ~/.config/silverplate/personal/terms.csv: FEA
 
 | Command | Meaning |
 |---|---|
-| `personal add TERM (--keep \| --use WORDS \| --explain) (--reader ID \| --all)` | Add the row. Adding a term that already has a row for that scope replaces it, and the message says so. |
-| `personal list [--reader ID]` | One line per row: `<scope>: <what it does> (<source>)`. With none: `no personal rows yet (<folder>)`. |
-| `personal remove TERM (--reader ID \| --all)` | Remove the row of that term for that scope. |
+| `personal add TERM (--keep \| --use WORDS \| --explain) (--reader ID \| --all \| --pack ID)` | Add the row. Adding a term that already has a row for that scope replaces it, and the message says so. `--pack ID` adds to a personal pack (pass `--pack-name NAME` to create a new one). |
+| `personal list [--reader ID \| --pack ID]` | One line per row: `<scope>: <what it does> (<source>)`. With none: `no personal rows yet (<folder>)`. |
+| `personal remove TERM (--reader ID \| --all \| --pack ID)` | Remove the row of that term for that scope. Removing the last row of a personal pack removes the pack. |
 
-`add` also takes `--by NAME` (kept in the row's `source`; default `personal`),
+`add` also takes `--regex PATTERN` (optional regular expression matching inflected forms, at
+most 500 bytes, no line breaks, compiled before preview or write), `--pack-name NAME` (only with
+`--pack`), `--by NAME` (kept in the row's `source`; default `personal`),
 `--sentence TEXT` and `--document NAME_OR_FILE` (see "The record"), and
 `--preview FILE`, which counts what the row would change in FILE and writes nothing.
 A preview says `preview: "<term>" has no row yet; the new row would add N findings in FILE`,
 or `preview: N findings of "<term>" in FILE would be removed` (for `keep`), `would suggest "<words>" instead` or
-`would ask to explain it at first use`. An unknown reader, or an empty term or wording, is
-an error (exit `2`).
+`would ask to explain it at first use`. An unknown reader or personal pack, an invalid regex,
+or an empty term or wording, is an error (exit `2`).
+
+### `silverplate voice scan PATH...`
+
+Scans your past documents or folders (`.md`, `.org`, `.html`, `.htm`, `.txt`) offline against
+curated synonym clusters in `voice/ko.csv` and `voice/en.csv` inside the lists folder. It is
+strictly read-only: it writes nothing to your config folder or local record.
+
+```text
+$ silverplate voice scan ~/posts --lists-dir ./lists --draft current.md
+$ silverplate voice scan ~/posts --clusters ./en.csv --language en --json
+```
+
+| Option | Meaning |
+|---|---|
+| `--language ko\|en` | Restrict the scan to Korean or English documents. |
+| `--min-docs N` | Override the minimum number of documents where the preferred word must appear (default `max(3, ceil(0.25 * M))`). |
+| `--clusters FILE` | Use a cluster CSV file instead of `<lists_dir>/voice/{ko,en}.csv`. |
+| `--lists-dir DIR` | Read word lists and `voice/` clusters from DIR. |
+| `--draft FILE` | Show which proposals match lines in this current draft. |
+| `--pack ID` | Check `kept` and `already_added` status against this personal pack. |
+| `--json` | Print the scan result as JSON. |
+
+Each cluster CSV has columns `cluster,term,regex,note` (`#` comments and blank lines skipped).
+Every cluster holds at least two members, each `term` appears in at most one cluster per
+language, and each `regex` is at most 500 bytes. Scoring is symmetric: whichever member appears
+in the most documents wins if it meets `min_docs`, and another member is proposed when it
+appears in at most 10% of documents and the preferred word appears in at least four times as
+many documents. Existing personal `keep` rows are marked `kept`, existing `replace` rows in the
+target scope are marked `already_added`, and rows already covered by an active default pack are
+marked `covered`.
+
+Exit codes: `0` success, `2` usage or cluster error (no readable documents, missing cluster
+files, invalid regex).
 
 ### `silverplate record [--since YYYY-MM-DD] [--json]`
 

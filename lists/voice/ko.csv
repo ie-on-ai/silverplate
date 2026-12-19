@@ -1,0 +1,89 @@
+cluster,term,regex,note
+ko/use,쓰다,(?:쓰[고면서지]|쓴|쓸|씁니다|써[서요]?|썼(?:습니다|다)?|쓰는),everyday verb for using a tool or method
+ko/use,활용하다,활용(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal Sino-Korean verb for using
+ko/use,이용하다,이용(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for using
+ko/use,사용하다,사용(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),neutral Sino-Korean verb for using
+ko/find,찾다,찾(?:고|아[서요]?|았(?:습니다|다)?|으면|을|은|는|지|습니다|는다|은다|아내|아낸|아낼|아냈),everyday verb for finding
+ko/find,파악하다,파악(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for identifying or grasping
+ko/find,도출하다,도출(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for deriving
+ko/find,식별하다,식별(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for identifying
+ko/find,규명하다,규명(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for determining cause
+ko/look,보다,(?:보[고면서는기지]|본|볼|봅니다|봐[서요]?|봤(?:습니다|다)?)(?!다),everyday verb for looking at or reading
+ko/look,살피다,살피(?:고|면|면서|는|기|지)|살펴(?!보)(?:서|요|야)?|살핀|살필|살핍니다,concise verb for examining
+ko/look,살펴보다,살펴(?:보[고면서는기지]|본|볼|봅니다|봐[서요]?|봤(?:습니다|다)?),compound verb for looking over
+ko/look,검토하다,검토(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for reviewing
+ko/check,확인하다,확인(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),neutral verb for checking
+ko/check,검증하다,검증(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for verifying
+ko/check,점검하다,점검(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for inspecting
+ko/check,대조하다,대조(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for cross-checking
+ko/organize,정리하다,정리(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),everyday Sino-Korean verb for organizing
+ko/organize,정돈하다,정돈(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for tidying
+ko/organize,체계화하다,체계화(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for systematizing
+ko/organize,구조화하다,구조화(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for structuring
+ko/fix,고치다,고(?:치[고면서는기지]|친|칠|칩니다|쳐[서요]?|쳤(?:습니다|다)?),everyday verb for fixing
+ko/fix,수정하다,수정(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for revising or fixing
+ko/fix,보완하다,보완(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for supplementing or fixing
+ko/fix,개선하다,개선(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for improving
+ko/change,바꾸다,바(?:꾸[고면서는기지]|꾼|꿀|꿉니다|꿔[서요]?|꿨(?:습니다|다)?),everyday verb for changing
+ko/change,변경하다,변경(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for modifying
+ko/change,조정하다,조정(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for adjusting
+ko/change,전환하다,전환(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for transitioning
+ko/reveal,보이다,보(?:이[고면서는기지]|인|일|입니다|여[서요]?|였(?:습니다|다)?),everyday verb for showing or being visible
+ko/reveal,드러나다,드러(?:나[고면서는기지]|난|날|납니다|났(?:습니다|다)?),native verb for becoming visible
+ko/reveal,나타나다,나타(?:나[고면서는기지]|난|날|납니다|났(?:습니다|다)?),neutral verb for appearing
+ko/reveal,표출되다,표출(?:되[고면서는기지]|된|될|됩니다|돼[서요]?|됐(?:습니다|다)?),formal verb for manifesting
+ko/split,나누다,나(?:누[고면서는기지]|눈|눌|눕니다|눠[서요]?|눴(?:습니다|다)?|뉘),everyday verb for splitting
+ko/split,구분하다,구분(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for distinguishing
+ko/split,분리하다,분리(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for separating
+ko/split,분류하다,분류(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for classifying
+ko/choose,고르다,고(?:르[고면서는기지]|른|를|릅니다)|골(?:라[서요]?|랐(?:습니다|다)?),everyday verb for choosing
+ko/choose,선택하다,선택(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),neutral verb for selecting
+ko/choose,선정하다,선정(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for designating
+ko/choose,채택하다,채택(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for adopting
+ko/differ,다르다,다(?:르[고면서는기지]|른|를|릅니다|라[서요]?|랐(?:습니다|다)?),everyday adjective for being different
+ko/differ,상이하다,상이(?:하[고면서는기지여]|한|할|함|해[서요]?|합니(?:다|까)?),formal adjective for being different
+ko/differ,차별화되다,차별화(?:되[고면서는기지]|된|될|됩니다|돼[서요]?|됐(?:습니다|다)?),formal verb for being differentiated
+ko/write,적다,적(?:고|어[서요]?|었(?:습니다|다)?|으며|는다|습니다|어 ?두),everyday verb for writing down
+ko/write,작성하다,작성(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for composing
+ko/write,기술하다,기술(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for describing in writing
+ko/write,서술하다,서술(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for narrating
+ko/write,기재하다,기재(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for recording in writing
+ko/make,만들다,만(?:들[고면서는지]|든|듭니다|들어[서요]?|들었(?:습니다|다)?),everyday verb for making
+ko/make,생성하다,생성(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for generating
+ko/make,구축하다,구축(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for building up
+ko/make,제작하다,제작(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for producing
+ko/grow,커지다,커(?:지[고면서는기지]|진|질|집니다|져[서요]?|졌(?:습니다|다)?),everyday verb for growing larger
+ko/grow,늘다,늘(?:고|면서|면|지|어[서요]?|었(?:습니다|다)?|은|는다|습니다)(?!나),everyday verb for increasing
+ko/grow,증가하다,증가(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for increasing
+ko/grow,확대되다,확대(?:되[고면서는기지]|된|될|됩니다|돼[서요]?|됐(?:습니다|다)?),formal verb for expanding
+ko/grow,상승하다,상승(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for rising
+ko/shrink,줄다,줄(?:고|면서|면|지|어(?!들)(?:[서요]?)|었(?:습니다|다)?|는다|습니다),everyday verb for decreasing
+ko/shrink,줄어들다,줄어(?:들[고면서는지]|든|듭니다|들어[서요]?|들었(?:습니다|다)?),native compound verb for shrinking
+ko/shrink,감소하다,감소(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for decreasing
+ko/shrink,축소되다,축소(?:되[고면서는기지]|된|될|됩니다|돼[서요]?|됐(?:습니다|다)?),formal verb for shrinking
+ko/shrink,하락하다,하락(?:하[고면서는기지여]|한|할|함|해[서요]?|했(?:습니다|다)?|합니(?:다|까)?),formal verb for declining
+ko/criterion,기준,기준,plain noun for standard or threshold
+ko/criterion,임계치,임계치,formal technical noun for threshold
+ko/criterion,척도,척도,formal noun for yardstick or measure
+ko/criterion,잣대,잣대,figurative noun for standard
+ko/difference,차이,차이,plain noun for difference
+ko/difference,편차,편차,technical noun for deviation
+ko/difference,괴리,괴리,formal noun for gap or divergence
+ko/difference,격차,격차,formal noun for disparity
+ko/beforehand,미리,미리,everyday adverb for in advance
+ko/beforehand,사전에,사전에,formal adverb for beforehand
+ko/beforehand,선제적으로,선제적으로,formal adverb for preemptively
+ko/separately,따로,따로,everyday adverb for separately
+ko/separately,별도로,별도로,formal adverb for separately
+ko/separately,개별적으로,개별적으로,formal adverb for individually
+ko/as-is,그대로,그대로,everyday adverb for unchanged
+ko/as-is,원형 그대로,원형 ?그대로,formal phrase for intact
+ko/as-is,변경 없이,변경 ?없이,formal phrase for without modification
+ko/directly,직접,직접,everyday adverb for directly
+ko/directly,직접적으로,직접적으로,formal adverb for directly
+ko/directly,손수,손수,literary adverb for by hand
+ko/method,방법,방법,everyday noun for method
+ko/method,방식,방식,neutral noun for manner or approach
+ko/method,방안,방안,formal noun for plan or approach
+ko/method,기법,기법,formal noun for technique
+ko/method,수단,수단,formal noun for means

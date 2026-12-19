@@ -32,12 +32,16 @@ enum PersonalCommand {
 #[derive(Args)]
 #[command(
     group(ArgGroup::new("kind").required(true).args(["keep", "replacement", "explain"])),
-    group(ArgGroup::new("scope").required(true).args(["reader", "all"]))
+    group(ArgGroup::new("scope").required(true).args(["reader", "all", "pack"]))
 )]
 struct AddArgs {
     /// The term, as the finding names it.
     #[arg(value_name = "TERM")]
     term: String,
+
+    /// Regular expression matching inflected forms of the term.
+    #[arg(long, value_name = "PATTERN")]
+    regex: Option<String>,
 
     /// The word is fine: stop flagging it.
     #[arg(long)]
@@ -59,6 +63,14 @@ struct AddArgs {
     #[arg(long)]
     all: bool,
 
+    /// The row is for this personal pack (created on its first row).
+    #[arg(long, value_name = "ID")]
+    pack: Option<String>,
+
+    /// Display name when creating a new personal pack with `--pack`.
+    #[arg(long, value_name = "NAME")]
+    pack_name: Option<String>,
+
     /// Who adds the row (kept in its `source`).
     #[arg(long, value_name = "NAME", default_value = "personal")]
     by: String,
@@ -79,12 +91,16 @@ struct AddArgs {
 #[derive(Args)]
 struct ListArgs {
     /// Show only this reader's rows.
-    #[arg(long, value_name = "ID")]
+    #[arg(long, value_name = "ID", conflicts_with = "pack")]
     reader: Option<String>,
+
+    /// Show only this personal pack's rows.
+    #[arg(long, value_name = "ID")]
+    pack: Option<String>,
 }
 
 #[derive(Args)]
-#[command(group(ArgGroup::new("scope").required(true).args(["reader", "all"])))]
+#[command(group(ArgGroup::new("scope").required(true).args(["reader", "all", "pack"])))]
 struct RemoveArgs {
     #[arg(value_name = "TERM")]
     term: String,
@@ -96,6 +112,10 @@ struct RemoveArgs {
     /// The row is for all writing.
     #[arg(long)]
     all: bool,
+
+    /// The row is for this personal pack.
+    #[arg(long, value_name = "ID")]
+    pack: Option<String>,
 }
 
 /// Everything `run` touches outside itself.
@@ -126,11 +146,25 @@ pub fn run(args: &PersonalArgs, io: &mut Io) -> i32 {
     code
 }
 
-fn scope_of(reader: &Option<String>) -> PersonalScope {
-    match reader {
-        Some(id) => PersonalScope::Reader(id.clone()),
-        None => PersonalScope::All,
+fn scope_of(reader: &Option<String>, pack: &Option<String>) -> PersonalScope {
+    match (reader, pack) {
+        (Some(id), _) => PersonalScope::Reader(id.clone()),
+        (_, Some(id)) => PersonalScope::Pack(id.clone()),
+        (None, None) => PersonalScope::All,
     }
+}
+
+fn check_own_pack(id: &str, folders: &Folders) -> Result<(), String> {
+    let known = lists::own_packs(&folders.own_packs_dir()).map_err(|e| e.to_string())?;
+    if known.iter().any(|p| p.id == id) {
+        return Ok(());
+    }
+    Err(if known.is_empty() {
+        format!("unknown personal pack `{id}`; no personal packs exist yet")
+    } else {
+        let ids: Vec<&str> = known.iter().map(|p| p.id.as_str()).collect();
+        format!("unknown personal pack `{id}`; known packs: {}", ids.join(", "))
+    })
 }
 
 fn personal_dir(io: &Io) -> PathBuf {
@@ -138,9 +172,23 @@ fn personal_dir(io: &Io) -> PathBuf {
 }
 
 fn add(args: &AddArgs, io: &mut Io) -> Result<(), String> {
-    let scope = scope_of(&args.reader);
-    if let PersonalScope::Reader(id) = &scope {
-        personal::check_reader(id, &Folders::local(io.config_dir.clone()))?;
+    let folders = Folders::local(io.config_dir.clone());
+    let scope = scope_of(&args.reader, &args.pack);
+    match &scope {
+        PersonalScope::Reader(id) => {
+            if args.pack_name.is_some() {
+                return Err("--pack-name goes with --pack: give the pack id too".to_string());
+            }
+            personal::check_reader(id, &folders)?;
+        }
+        PersonalScope::All => {
+            if args.pack_name.is_some() {
+                return Err("--pack-name goes with --pack: give the pack id too".to_string());
+            }
+        }
+        PersonalScope::Pack(id) => {
+            personal::pack_for_new_row(id, args.pack_name.as_deref(), &folders)?;
+        }
     }
     let kind = match (&args.replacement, args.explain) {
         (Some(words), _) => PersonalKind::Replace(words.clone()),
@@ -149,10 +197,12 @@ fn add(args: &AddArgs, io: &mut Io) -> Result<(), String> {
     };
     let row = PersonalRow {
         term: personal::normalize_term(&args.term)?,
+        regex: personal::normalize_regex(args.regex.as_deref())?,
         kind,
         scope,
         source: personal::source(&args.by),
     };
+    personal::check_row(&row)?;
     if let Some(file) = &args.preview {
         return preview(&row, file, io);
     }
@@ -162,7 +212,7 @@ fn add(args: &AddArgs, io: &mut Io) -> Result<(), String> {
         .map(|d| personal::document_key(d, &io.state_dir));
     let entry = personal::add_entry(&row, doc, args.sentence.clone());
     let (added, failed) = record::record_row_change(&io.state_dir, record::enabled(), &entry, || {
-        personal::add(&personal_dir(io), &io.state_dir, &row, None)
+        personal::add(&personal_dir(io), &io.state_dir, &row, args.pack_name.as_deref())
     });
     let added = added?;
     let _ = writeln!(io.stdout, "{}", personal::added_message(&row, &added));
@@ -204,10 +254,15 @@ fn preview(row: &PersonalRow, file: &Path, io: &mut Io) -> Result<(), String> {
 
 fn list(args: &ListArgs, io: &mut Io) -> Result<(), String> {
     let dir = personal_dir(io);
+    let folders = Folders::local(io.config_dir.clone());
     let mut rows = personal::list(&dir)?;
     if let Some(id) = &args.reader {
-        personal::check_reader(id, &Folders::local(io.config_dir.clone()))?;
+        personal::check_reader(id, &folders)?;
         let scope = PersonalScope::Reader(id.clone());
+        rows.retain(|r| r.scope == scope);
+    } else if let Some(id) = &args.pack {
+        check_own_pack(id, &folders)?;
+        let scope = PersonalScope::Pack(id.clone());
         rows.retain(|r| r.scope == scope);
     }
     if rows.is_empty() {
@@ -220,14 +275,20 @@ fn list(args: &ListArgs, io: &mut Io) -> Result<(), String> {
 }
 
 fn remove(args: &RemoveArgs, io: &mut Io) -> Result<(), String> {
-    let scope = scope_of(&args.reader);
+    let scope = scope_of(&args.reader, &args.pack);
+    if let PersonalScope::Pack(id) = &scope {
+        check_own_pack(id, &Folders::local(io.config_dir.clone()))?;
+    }
     let term = personal::normalize_term(&args.term)?;
     let entry = personal::remove_entry(&term, &scope);
-    let (path, failed) = record::record_row_change(&io.state_dir, record::enabled(), &entry, || {
+    let (removed, failed) = record::record_row_change(&io.state_dir, record::enabled(), &entry, || {
         personal::remove(&personal_dir(io), &io.state_dir, &term, &scope)
     });
-    let path = path?.path;
-    let _ = writeln!(io.stdout, "removed from {}: {term}", path.display());
+    let removed = removed?;
+    let _ = writeln!(io.stdout, "removed from {}: {term}", removed.path.display());
+    if let (true, PersonalScope::Pack(id)) = (removed.pack_removed, &scope) {
+        let _ = writeln!(io.stdout, "removed pack {id} (that was its last row)");
+    }
     say_record_failure(io, failed, "removed");
     Ok(())
 }

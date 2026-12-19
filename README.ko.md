@@ -56,7 +56,7 @@ Windows에서는 `%USERPROFILE%\.local\state\silverplate\`)에 한 줄이 추가
 
 ## 현황
 
-버전 `0.1.1`. 프로그램은 다섯 가지 시스템용으로 빌드하고 테스트했습니다. Apple 칩과 Intel의 macOS,
+버전 `0.2.0`. 프로그램은 다섯 가지 시스템용으로 빌드하고 테스트했습니다. Apple 칩과 Intel의 macOS,
 x86_64와 arm64의 Linux, x86_64의 Windows입니다([프로그램 다운로드](#프로그램-다운로드-macos-linux-windows)
 참조). Claude Desktop 확장 프로그램(`silverplate.mcpb`)은 Apple 칩 Mac 전용입니다. Intel Mac, Linux,
 Windows에서는 프로그램을 AI 앱에 직접 연결합니다([AI 앱 연결](#5-ai-앱-연결) 참조). macOS와 Linux에서는
@@ -98,6 +98,10 @@ Windows에서는 프로그램을 AI 앱에 직접 연결합니다([AI 앱 연결
 - `plain-en` — 장황한 영어 단어와 구절을 쉬운 영어로 바꾸는 목록.
 - `markup` — 참고문헌 항목(`[n] ...`)을 점검하지 않아, 인용이 원래 언어 그대로 남도록 합니다.
 
+`lists/voice/`에는 `silverplate voice scan`과 MCP `scan_voice` 도구에서 쓰는 기본 유의어 묶음(`ko.csv`,
+`en.csv`)도 들어 있습니다. 과거에 쓴 글을 내 컴퓨터에서 읽어 흔한 대체어 대신 내가 자주 쓰는 단어를
+찾고, 승인한 항목만 활용형 정규식과 함께 나만의 팩이나 전체 글에 추가할 수 있습니다.
+
 각 항목의 출처는 목록 안에 적혀 있으며, [CONTENT-LICENSE.md](CONTENT-LICENSE.md)에도 모아 두었습니다.
 AI 글쓰기 습관은 여러 목록 가운데 하나이며, 사람이 읽기에 더 분명한 글을 목표로 합니다. 결과가
 깨끗하다는 것은 목록의 용어가 없다는 뜻일 뿐입니다. 무료 목록에 항목이나 수정을 제안하려면
@@ -126,28 +130,26 @@ AI 글쓰기 습관은 여러 목록 가운데 하나이며, 사람이 읽기에
 
 | 시스템 | 압축 파일 |
 |---|---|
-| macOS 11 이상, Apple 칩 | `silverplate-v0.1.1-aarch64-apple-darwin.tar.gz` |
-| macOS 11 이상, Intel | `silverplate-v0.1.1-x86_64-apple-darwin.tar.gz` |
-| Linux, x86_64 | `silverplate-v0.1.1-x86_64-unknown-linux-musl.tar.gz` |
-| Linux, arm64 | `silverplate-v0.1.1-aarch64-unknown-linux-musl.tar.gz` |
-| Windows, x86_64 | `silverplate-v0.1.1-x86_64-pc-windows-msvc.zip` |
+| macOS 11 이상, Apple 칩 | `silverplate-v0.2.0-aarch64-apple-darwin.tar.gz` |
+| macOS 11 이상, Intel | `silverplate-v0.2.0-x86_64-apple-darwin.tar.gz` |
+| Linux, x86_64 | `silverplate-v0.2.0-x86_64-unknown-linux-musl.tar.gz` |
+| Linux, arm64 | `silverplate-v0.2.0-aarch64-unknown-linux-musl.tar.gz` |
+| Windows, x86_64 | `silverplate-v0.2.0-x86_64-pc-windows-msvc.zip` |
 
 Linux 프로그램은 필요한 라이브러리를 모두 포함하고 있어 어느 배포판에서나 바로 실행되고, Windows 프로그램은 C 런타임을 포함하므로
 Visual C++ 재배포 패키지가 필요 없습니다. 각 압축 파일에는 프로그램, 이 README와 영어판, 라이선스,
 `docs/reference.md`, `lists/`의 무료 목록 네 개, `THIRD-PARTY-LICENSES.md`(프로그램에 들어간 라이브러리의
 고지와, Linux 압축 파일에서는 함께 링크한 C 라이브러리 musl의 고지)가 들어 있습니다.
 [릴리스 워크플로](.github/workflows/release.yml)는 각 파일을 해당 시스템의 GitHub 호스팅 머신에서, 그
-머신에서 테스트를 통과한 뒤에 빌드하고, 릴리스 전에 압축 파일에서 꺼내 실행해 봅니다. v0.1.1의 Apple 칩용
-압축 파일과 Claude Desktop 확장 프로그램은 예외입니다. GitHub에 비어 있는 Apple 칩 Mac이 없어서 관리자의
-Mac에서 같은 단계로 빌드했습니다. `SHA256SUMS`에는
+머신에서 테스트를 통과한 뒤에 빌드하고, 릴리스 전에 압축 파일에서 꺼내 실행해 봅니다. `SHA256SUMS`에는
 각 파일의 SHA-256이 있습니다.
 
 macOS와 Linux에서는 압축 파일과 `SHA256SUMS`를 한 폴더에 두고 다음을 실행합니다.
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing   # macOS; Linux에서는 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf silverplate-v0.1.1-aarch64-apple-darwin.tar.gz
-cd silverplate-v0.1.1-aarch64-apple-darwin
+tar -xzf silverplate-v0.2.0-aarch64-apple-darwin.tar.gz
+cd silverplate-v0.2.0-aarch64-apple-darwin
 ./silverplate --version
 ./silverplate check --lists-dir lists README.ko.md
 ```
@@ -155,9 +157,9 @@ cd silverplate-v0.1.1-aarch64-apple-darwin
 Windows에서는 PowerShell에서 다음을 실행합니다.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 silverplate-v0.1.1-x86_64-pc-windows-msvc.zip   # SHA256SUMS의 해당 줄과 비교
-Expand-Archive silverplate-v0.1.1-x86_64-pc-windows-msvc.zip -DestinationPath .
-cd silverplate-v0.1.1-x86_64-pc-windows-msvc
+Get-FileHash -Algorithm SHA256 silverplate-v0.2.0-x86_64-pc-windows-msvc.zip   # SHA256SUMS의 해당 줄과 비교
+Expand-Archive silverplate-v0.2.0-x86_64-pc-windows-msvc.zip -DestinationPath .
+cd silverplate-v0.2.0-x86_64-pc-windows-msvc
 .\silverplate.exe --version
 .\silverplate.exe check --lists-dir lists README.ko.md
 ```

@@ -16,6 +16,8 @@ mod report;
 mod serve;
 mod summary;
 mod upgrade;
+mod voice;
+mod voice_cmd;
 
 use std::io::IsTerminal;
 use std::path::PathBuf;
@@ -50,6 +52,8 @@ enum Command {
     /// Serve the free checker over HTTP (hosted mode).
     #[cfg(feature = "hosted")]
     Serve(serve::ServeArgs),
+    /// Scan past writing for words you consistently prefer over common substitutes.
+    Voice(voice_cmd::VoiceArgs),
 }
 
 #[derive(clap::Args)]
@@ -190,6 +194,16 @@ fn main() {
                 1
             }
         },
+        Command::Voice(args) => {
+            let mut stdout = std::io::stdout().lock();
+            let mut stderr = std::io::stderr().lock();
+            let mut io = voice_cmd::Io {
+                config_dir: user_config_dir(),
+                stdout: &mut stdout,
+                stderr: &mut stderr,
+            };
+            voice_cmd::run(&args, &mut io)
+        }
     };
     std::process::exit(code);
 }

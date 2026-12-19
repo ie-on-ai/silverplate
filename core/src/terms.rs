@@ -143,6 +143,25 @@ impl Matcher {
 }
 
 impl Term {
+    /// Compile one row's literal term or regex using the exact matcher `TermList` uses.
+    pub fn compile(list: &str, term: &str, regex: &str) -> Result<Term, TermError> {
+        let matcher = Matcher::new(term, regex).map_err(|e| TermError {
+            list: list.to_string(),
+            term: term.to_string(),
+            reason: format!("bad regex: {e}"),
+        })?;
+        Ok(Term {
+            term: term.to_string(),
+            regex: regex.to_string(),
+            gloss: String::new(),
+            action: Action::Replace,
+            audience: None,
+            source: String::new(),
+            scope: Scope::Prose,
+            matcher,
+        })
+    }
+
     /// Every match, in order, or one runtime error followed by termination.
     pub fn find_iter<'t>(&'t self, text: &'t str) -> impl Iterator<Item = Result<Range<usize>, CheckError>> + 't {
         let mut pos = 0;
@@ -609,5 +628,30 @@ mod tests {
         let html = "<p>상세는 <a href=\"docs/a-report.md\">보고서</a>에 있다.</p>\n";
         let t = list("term,regex,action,scope\n.md 경로,[A-Za-z0-9_./-]*[A-Za-z0-9_]\\.md\\b,replace,raw\n");
         assert_eq!(crate::check(html, crate::Format::Html, &t).unwrap().len(), 1);
+    }
+    #[test]
+    fn compile_builds_a_literal_or_regex_term_and_rejects_bad_regex() {
+        let lit = Term::compile("voice", "provide", "").unwrap();
+        assert_eq!(lit.term, "provide");
+        assert_eq!(lit.regex, "");
+        assert_eq!(lit.action, Action::Replace);
+        assert_eq!(lit.scope, Scope::Prose);
+        assert_eq!(lit.audience, None);
+        assert_eq!(
+            lit.find_iter("Please provide it, not provided.").map(|r| r.unwrap()).collect::<Vec<_>>(),
+            std::slice::from_ref(&(7..14))
+        );
+        let rx = Term::compile("voice", "provide", r"provid(?:e[ds]?|ing)\b").unwrap();
+        let hits: Vec<&str> = rx
+            .find_iter("We provide, it provides, provided, providing, provider.")
+            .map(|r| {
+                let range = r.unwrap();
+                &"We provide, it provides, provided, providing, provider."[range]
+            })
+            .collect();
+        assert_eq!(hits, ["provide", "provides", "provided", "providing"]);
+        let err = Term::compile("voice/en.csv", "provide", "(unclosed").unwrap_err();
+        assert_eq!(err.list, "voice/en.csv");
+        assert_eq!(err.term, "provide");
     }
 }

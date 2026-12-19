@@ -13,7 +13,7 @@ enum State {
 
 /// Read records from lines that carry no terminators. A quoted field that runs
 /// over a line break joins the lines with no newline between them.
-pub(crate) fn read_rows<'a>(lines: impl IntoIterator<Item = &'a str>) -> Vec<Vec<String>> {
+pub fn read_rows<'a>(lines: impl IntoIterator<Item = &'a str>) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
     let mut fields: Vec<String> = Vec::new();
     let mut field = String::new();

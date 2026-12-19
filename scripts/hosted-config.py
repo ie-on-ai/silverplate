@@ -3,11 +3,11 @@
 
 Usage: python3 -I scripts/hosted-config.py --packs-repo DIR --out DIR
 
-Copies the free packs from a committed packs repo to OUT/packs/ and writes
-OUT/config.toml. The packs' working notes stay behind: `#` lines in pack.toml and
-the CSV lists are dropped, and each row's source becomes a plain credit (its
-category and the outside sources it names); credits are kept in full in
-CONTENT-LICENSE.md. Exit 0 on success; 1 when the repo has uncommitted changes, a
+Copies the free packs from a committed packs repo to OUT/packs/, copies
+voice/ if present to OUT/voice/, and writes OUT/config.toml. The packs'
+working notes stay behind: `#` lines in pack.toml and the CSV lists are
+dropped, and each row's source becomes a plain credit (its category and the
+outside sources it names); credits are kept in full in CONTENT-LICENSE.md. Exit 0 on success; 1 when the repo has uncommitted changes, a
 pack is missing, a symlink is found or an internal note is left in what would go
 out; 2 on a usage error or an existing OUT.
 """
@@ -105,6 +105,19 @@ def main():
             problems.append(f"pack missing: {pid}")
             continue
         for e in entries:
+            meta, _, path = e.partition(b"\t")
+            mode, kind, sha = meta.decode().split()
+            path = path.decode()
+            if mode == "120000":
+                problems.append(f"symlink: {path}")
+            elif mode not in ("100644", "100755"):
+                problems.append(f"not a regular file: {path}")
+            else:
+                files[path] = sha
+    voice_tree = subprocess.run(["git", "-C", str(repo), "ls-tree", "-r", "-z", "HEAD", "--", "voice"],
+                                capture_output=True)
+    if voice_tree.returncode == 0:
+        for e in (x for x in voice_tree.stdout.split(b"\0") if x):
             meta, _, path = e.partition(b"\t")
             mode, kind, sha = meta.decode().split()
             path = path.decode()

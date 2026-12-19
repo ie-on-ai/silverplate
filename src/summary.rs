@@ -296,6 +296,7 @@ fn your_rows(entries: &[Entry], in_period: &dyn Fn(&str) -> bool) -> Vec<String>
         let scope = PersonalScope::from_record(&a.scope);
         let row = PersonalRow {
             term: a.term.clone(),
+            regex: None,
             kind: match a.kind.as_str() {
                 "keep" => PersonalKind::Keep,
                 "replace" => PersonalKind::Replace(a.use_words.clone().unwrap_or_default()),

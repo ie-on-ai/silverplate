@@ -13,6 +13,7 @@ use crate::lists::{self, find_project_root, resolve_language, readers, ListOptio
 use crate::output;
 use crate::paths::{display_path, suffix};
 use crate::personal::{self, PersonalRow, PersonalScope};
+use crate::voice::{self, DraftInput, ScanOptions};
 use crate::record::{self, CheckInput, Via};
 
 /// The values `format` accepts; `txt` is plain text, read like Markdown.
@@ -237,6 +238,64 @@ const PREVIEW_PACKS_DESCRIPTION: &str = "Comma-separated ids of the packs the dr
     counted without being named.";
 
 const NO_OWN_PACKS: &str = "You have no packs of your own yet.";
+
+fn scan_voice_output_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "clusters_source": {"type": "string"},
+            "summary": {
+                "type": "object",
+                "properties": {
+                    "ko_docs": {"type": "integer"},
+                    "en_docs": {"type": "integer"},
+                    "skipped": {"type": "integer"},
+                    "warnings": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["ko_docs", "en_docs", "skipped", "warnings"],
+            },
+            "proposals": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "language": {"type": "string", "enum": ["ko", "en"]},
+                        "cluster": {"type": "string"},
+                        "preferred": {"type": "string"},
+                        "term": {"type": "string"},
+                        "regex": {"type": "string"},
+                        "gloss": {"type": "string"},
+                        "source": {"type": "string"},
+                        "preferred_docs": {"type": "integer"},
+                        "term_docs": {"type": "integer"},
+                        "total_docs": {"type": "integer"},
+                        "preferred_hits": {"type": "integer"},
+                        "term_hits": {"type": "integer"},
+                        "status": {"type": "string", "enum": ["proposed", "kept", "already_added", "covered"]},
+                        "covered_by": {"type": ["string", "null"]},
+                        "draft_hits": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "line": {"type": "integer"},
+                                    "matched": {"type": "string"},
+                                },
+                                "required": ["line", "matched"],
+                            },
+                        },
+                    },
+                    "required": [
+                        "language", "cluster", "preferred", "term", "regex", "gloss", "source",
+                        "preferred_docs", "term_docs", "total_docs", "preferred_hits", "term_hits",
+                        "status", "covered_by",
+                    ],
+                },
+            },
+        },
+        "required": ["clusters_source", "summary", "proposals"],
+    })
+}
 
 fn packs_output_schema() -> Value {
     json!({
@@ -531,6 +590,7 @@ fn local_definitions() -> Value {
                 "type": "object",
                 "properties": {
                     "term": {"type": "string", "description": "The term, as the finding names it."},
+                    "regex": {"type": "string", "description": "Optional regular expression for matching inflected forms (such as from scan_voice). Checked for safety before previewing or saving."},
                     "kind": {
                         "type": "string",
                         "enum": ["keep", "replace", "explain"],
@@ -613,6 +673,49 @@ fn local_definitions() -> Value {
             },
             "outputSchema": packs_output_schema(),
             "annotations": annotations("List the packs"),
+        },
+        {
+            "name": "scan_voice",
+            "title": "Scan past writing for your voice",
+            "description": "Scan past documents or folders on this computer to find words the writer uses consistently instead of common formal/AI substitutes. Read-only: returns ranked proposals and optional hits on a current draft; call add_personal_row only after the writer approves each row.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "paths": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "minItems": 1,
+                        "description": "Absolute paths to files or folders of the writer's past documents.",
+                    },
+                    "language": {
+                        "type": "string",
+                        "enum": ["ko", "en"],
+                        "description": "Restrict the scan to Korean (`ko`) or English (`en`).",
+                    },
+                    "min_docs": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Minimum number of documents where the preferred word must appear.",
+                    },
+                    "draft": {
+                        "type": "string",
+                        "description": "Optional current draft text to highlight matching proposals in (mutually exclusive with `draft_path`).",
+                    },
+                    "draft_path": {
+                        "type": "string",
+                        "description": "Absolute path to a current draft file to highlight matching proposals in (mutually exclusive with `draft`).",
+                    },
+                    "format": format.clone(),
+                    "pack": {
+                        "type": "string",
+                        "description": "Optional personal pack id to check kept or already-added status against.",
+                    },
+                },
+                "required": ["paths"],
+                "additionalProperties": false,
+            },
+            "outputSchema": scan_voice_output_schema(),
+            "annotations": annotations("Scan past writing for your voice"),
         },
     ])
 }
@@ -719,6 +822,9 @@ pub(crate) fn call(
         "list_packs" => {
             return Ok(into_result(list_packs(arguments, folders)));
         }
+        "scan_voice" => {
+            return Ok(into_result(scan_voice(arguments, folders)));
+        }
         _ => return Err(RpcError::new(-32602, format!("unknown tool: {name}"))),
     };
     Ok(match outcome {
@@ -822,6 +928,7 @@ fn suggest_personal_row(
         .unwrap_or("personal");
     let row = PersonalRow {
         term: personal::normalize_term(&suggestion.word)?,
+        regex: None,
         kind: personal::parse_kind(kind.as_str(), suggestion.plain.as_deref())?,
         scope,
         source: personal::source(by),
@@ -1294,31 +1401,6 @@ fn check_own_pack(id: &str, folders: &Folders) -> Result<(), String> {
     })
 }
 
-/// The writer's own pack a new row is for. Its id must be a pack id that no pack of the
-/// word lists has, unless the writer's pack of that id is there already.
-fn pack_for_new_row(
-    id: &str,
-    pack_name: Option<&str>,
-    folders: &Folders,
-) -> Result<personal::PackTarget, String> {
-    if !lists::valid_pack_id(id) {
-        return Err(format!(
-            "{id} is not a pack id: use lowercase Latin letters, digits and hyphens"
-        ));
-    }
-    let own = lists::own_packs(&folders.own_packs_dir()).map_err(|e| e.to_string())?;
-    if !own.iter().any(|p| p.id == id) {
-        let (dir, _) = folders.lists_dir().map_err(|e| e.to_string())?;
-        let taken = lists::pack_ids(&dir).map_err(|e| e.to_string())?;
-        if taken.iter().any(|t| t == id) {
-            return Err(format!(
-                "{id} is the id of a pack in the word lists; choose another id"
-            ));
-        }
-    }
-    personal::pack_target(&folders.personal_dir(), id, pack_name)
-}
-
 /// What a row would change in `preview_path` or `preview_text`: its name and the counts.
 fn preview_source(
     args: &HashMap<&str, &str>,
@@ -1366,6 +1448,7 @@ fn add_personal_row(
     let (rest, flags) = take_flags(arguments, &["all", "write"])?;
     let allowed = [
         "term",
+        "regex",
         "kind",
         "plain",
         "reader",
@@ -1384,7 +1467,7 @@ fn add_personal_row(
     let pack_name = args.get("pack_name").copied();
     // The writer's own pack the row is for, checked before anything is counted or written.
     let pack = match &scope {
-        PersonalScope::Pack(id) => Some((id.clone(), pack_for_new_row(id, pack_name, folders)?)),
+        PersonalScope::Pack(id) => Some((id.clone(), personal::pack_for_new_row(id, pack_name, folders)?)),
         _ if pack_name.is_some() => {
             return Err("pack_name goes with pack: give the id of the pack too".into());
         }
@@ -1392,10 +1475,12 @@ fn add_personal_row(
     };
     let row = PersonalRow {
         term: personal::normalize_term(args["term"])?,
+        regex: personal::normalize_regex(args.get("regex").copied())?,
         kind: personal::parse_kind(kind_name, args.get("plain").copied())?,
         scope,
         source: personal::source("personal"),
     };
+    personal::check_row(&row)?;
     let write = flags.contains(&"write");
     let preview = preview_source(&args, &row, folders)?;
     if !write && preview.is_none() {
@@ -1582,6 +1667,94 @@ fn list_packs(
     Ok(json!({
         "content": [{"type": "text", "text": lines.join("\n")}],
         "structuredContent": {"packs": packs},
+    }))
+}
+
+fn scan_voice(
+    arguments: &serde_json::Map<String, Value>,
+    folders: &Folders,
+) -> Result<Value, String> {
+    let allowed = ["paths", "language", "min_docs", "draft", "draft_path", "format", "pack"];
+    for key in arguments.keys() {
+        if !allowed.contains(&key.as_str()) {
+            return Err(format!(
+                "unknown argument: {key} (scan_voice takes {})",
+                allowed.join(", ")
+            ));
+        }
+    }
+    let paths_val = arguments
+        .get("paths")
+        .and_then(Value::as_array)
+        .ok_or("missing or invalid argument: paths must be a non-empty array of strings")?;
+    if paths_val.is_empty() {
+        return Err("paths must be a non-empty array of absolute paths".to_string());
+    }
+    let mut paths = Vec::with_capacity(paths_val.len());
+    for entry in paths_val {
+        let p = entry
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or("each item in paths must be a non-empty string")?;
+        if !Path::new(p).is_absolute() {
+            return Err(format!("{p}: the path must be absolute"));
+        }
+        paths.push(PathBuf::from(p));
+    }
+    let str_opt = |key: &str| -> Result<Option<&str>, String> {
+        match arguments.get(key) {
+            None | Some(Value::Null) => Ok(None),
+            Some(v) => v
+                .as_str()
+                .map(Some)
+                .ok_or_else(|| format!("{key} must be a string")),
+        }
+    };
+    let language = parse_language(str_opt("language")?)?;
+    let min_docs = match arguments.get("min_docs") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            let n = v
+                .as_u64()
+                .filter(|&n| n >= 1)
+                .ok_or("min_docs must be an integer >= 1")?;
+            Some(usize::try_from(n).map_err(|_| "min_docs is too large".to_string())?)
+        }
+    };
+    let pack = str_opt("pack")?.map(|s| s.to_string());
+    let format_opt = str_opt("format")?;
+    let draft = match (str_opt("draft")?, str_opt("draft_path")?) {
+        (None, None) => None,
+        (Some(_), Some(_)) => return Err("give draft or draft_path, not both".to_string()),
+        (Some(text), None) => {
+            if text.len() > voice::MAX_INPUT {
+                return Err(format!("<text>: larger than 2 MB ({} bytes)", text.len()));
+            }
+            let format = parse_format(format_opt, Format::Markdown)?;
+            let text = decode("<text>", text.as_bytes().to_vec())?;
+            Some(DraftInput { text, format })
+        }
+        (None, Some(path)) => {
+            if !Path::new(path).is_absolute() {
+                return Err(format!("{path}: the path must be absolute"));
+            }
+            let format = parse_format(format_opt, Format::from_suffix(&suffix(path)))?;
+            let (_, text, _) = read_file(path)?;
+            Some(DraftInput { text, format })
+        }
+    };
+    let res = voice::scan(&ScanOptions {
+        paths,
+        language,
+        min_docs,
+        clusters_file: None,
+        draft,
+        pack,
+        folders: folders.clone(),
+    })?;
+    Ok(json!({
+        "content": [{"type": "text", "text": voice::format_text(&res)}],
+        "structuredContent": serde_json::to_value(&res).map_err(|e| e.to_string())?,
     }))
 }
 

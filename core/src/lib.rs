@@ -12,6 +12,7 @@ mod reader;
 mod rules;
 mod terms;
 
+pub use csv::read_rows as read_csv_rows;
 pub use finding::{cli_view, CheckError, Finding, Format, Kind, Severity, Where};
 pub use language::{detect_language, Language};
 pub use reader::skip::skip_marker_count;

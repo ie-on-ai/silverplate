@@ -12,7 +12,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use fs2::FileExt;
-use silverplate_core::{check, cli_view, Action, Format, Language, TermList};
+use silverplate_core::{check, cli_view, Action, Format, Language, Term, TermList};
 
 use crate::folders::Folders;
 use crate::lists::{self, csv_field, ListOptions};
@@ -23,6 +23,8 @@ const COMMENT: &str =
 const HEADER: &str = "term,regex,gloss,action,source";
 /// The lock of the personal files, in the state folder.
 const LOCK: &str = "personal.lock";
+/// Maximum byte length of a personal or voice-cluster regular expression.
+pub(crate) const MAX_REGEX_BYTES: usize = 500;
 
 /// What a personal row does with its term.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +81,7 @@ impl std::fmt::Display for PersonalScope {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PersonalRow {
     pub term: String,
+    pub regex: Option<String>,
     pub kind: PersonalKind,
     pub scope: PersonalScope,
     /// Who added it and when, e.g. `personal 2026-12-02`.
@@ -173,6 +176,31 @@ pub(crate) fn pack_target(
     }
 }
 
+/// The own pack a new row is for. Its id must be a pack id that no pack of the
+/// word lists has, unless the writer's own pack of that id exists already.
+pub(crate) fn pack_for_new_row(
+    id: &str,
+    pack_name: Option<&str>,
+    folders: &Folders,
+) -> Result<PackTarget, String> {
+    if !lists::valid_pack_id(id) {
+        return Err(format!(
+            "{id} is not a pack id: use lowercase Latin letters, digits and hyphens"
+        ));
+    }
+    let own = lists::own_packs(&folders.own_packs_dir()).map_err(|e| e.to_string())?;
+    if !own.iter().any(|p| p.id == id) {
+        let (dir, _) = folders.lists_dir().map_err(|e| e.to_string())?;
+        let taken = lists::pack_ids(&dir).map_err(|e| e.to_string())?;
+        if taken.iter().any(|t| t == id) {
+            return Err(format!(
+                "{id} is the id of a pack in the word lists; choose another id"
+            ));
+        }
+    }
+    pack_target(&folders.personal_dir(), id, pack_name)
+}
+
 /// The `pack.toml` of the user's own pack `id`, named `name`. The `toml` crate writes it, so
 /// any name reads back as it was given.
 fn pack_toml(id: &str, name: &str) -> Result<String, String> {
@@ -221,6 +249,28 @@ pub(crate) fn normalize_term(given: &str) -> Result<String, String> {
         return Err("the term is empty".to_string());
     }
     Ok(term.to_string())
+}
+
+/// Trim an optional regex; empty becomes `None`, line breaks and patterns past
+/// `MAX_REGEX_BYTES` are refused.
+pub(crate) fn normalize_regex(given: Option<&str>) -> Result<Option<String>, String> {
+    let Some(raw) = given else {
+        return Ok(None);
+    };
+    let pat = raw.trim();
+    if pat.is_empty() {
+        return Ok(None);
+    }
+    if pat.contains(['\n', '\r']) {
+        return Err("the regex cannot hold a line break".to_string());
+    }
+    if pat.len() > MAX_REGEX_BYTES {
+        return Err(format!(
+            "the regex is longer than {MAX_REGEX_BYTES} bytes ({} bytes)",
+            pat.len()
+        ));
+    }
+    Ok(Some(pat.to_string()))
 }
 
 /// `<by> <YYYY-MM-DD>`: the `source` of a row added today.
@@ -359,14 +409,20 @@ fn row_line(row: &PersonalRow) -> String {
         PersonalKind::Replace(words) => (words.as_str(), "replace"),
         PersonalKind::Explain => ("", "explain"),
     };
-    [row.term.as_str(), "", gloss, action, row.source.as_str()]
+    [
+        row.term.as_str(),
+        row.regex.as_deref().unwrap_or(""),
+        gloss,
+        action,
+        row.source.as_str(),
+    ]
         .iter()
         .map(|f| csv_field(f))
         .collect::<Vec<_>>()
         .join(",")
 }
 
-fn check_row(row: &PersonalRow) -> Result<(), String> {
+pub(crate) fn check_row(row: &PersonalRow) -> Result<(), String> {
     if row.term.trim().is_empty() {
         return Err("the term is empty".to_string());
     }
@@ -380,10 +436,19 @@ fn check_row(row: &PersonalRow) -> Result<(), String> {
         PersonalKind::Replace(w) => Some(w),
         _ => None,
     };
-    for field in fields.into_iter().chain(words) {
+    for field in fields.into_iter().chain(words).chain(row.regex.as_ref()) {
         if field.contains(['\n', '\r']) {
             return Err("a row cannot hold a line break".to_string());
         }
+    }
+    if let Some(pat) = &row.regex {
+        if pat.len() > MAX_REGEX_BYTES {
+            return Err(format!(
+                "the regex is longer than {MAX_REGEX_BYTES} bytes ({} bytes)",
+                pat.len()
+            ));
+        }
+        Term::compile("personal row", &row.term, pat).map_err(|e| e.to_string())?;
     }
     check_scope(&row.scope)
 }
@@ -673,6 +738,7 @@ fn rows_of(path: &Path, scope: &PersonalScope) -> Result<Vec<PersonalRow>, Strin
         .iter()
         .map(|t| PersonalRow {
             term: t.term.clone(),
+            regex: (!t.regex.is_empty()).then(|| t.regex.clone()),
             kind: match t.action {
                 Action::Keep => PersonalKind::Keep,
                 Action::Replace => PersonalKind::Replace(t.gloss.clone()),
@@ -800,6 +866,7 @@ mod tests {
     fn row(term: &str, kind: PersonalKind, source: &str) -> PersonalRow {
         PersonalRow {
             term: term.to_string(),
+            regex: None,
             kind,
             scope: PersonalScope::All,
             source: source.to_string(),
@@ -1182,5 +1249,98 @@ mod tests {
             describe(&row("FEA", PersonalKind::Explain, "s")),
             "explain FEA"
         );
+    }
+
+    #[test]
+    fn regex_round_trips_through_add_list_preview_check_and_remove() {
+        let f = folders();
+        let ko_rx = r"활용(?:하[고면서는기지]|한|할|함|해[서요]?|했(?:습니다|다)?|합니)";
+        let en_rx = r"provid(?:e[ds]?|ing)\b";
+        let mut ko = row("활용하다", PersonalKind::Replace("쓰다".into()), "voice 2026-12-19");
+        ko.regex = Some(ko_rx.into());
+        ko.scope = PersonalScope::Pack("my-voice".into());
+        let mut en = row("provide", PersonalKind::Replace("give".into()), "voice 2026-12-19");
+        en.regex = Some(en_rx.into());
+        en.scope = PersonalScope::Pack("my-voice".into());
+
+        // Add a sibling row first to confirm remove keeps other lines byte-for-byte.
+        let mut other = row("keep-me", PersonalKind::Keep, "me 2026-12-19");
+        other.scope = PersonalScope::Pack("my-voice".into());
+        add(&f.personal, &f.state, &other, Some("My voice")).unwrap();
+        let added = add(&f.personal, &f.state, &ko, None).unwrap();
+        add(&f.personal, &f.state, &en, None).unwrap();
+
+        let listed = list(&f.personal).unwrap();
+        assert_eq!(listed, vec![other, ko.clone(), en.clone()]);
+
+        // Preview matches live checks on inflected KO and EN forms.
+        let config = f._t.path().join("config");
+        fs::create_dir_all(config.join("packs/empty")).unwrap();
+        fs::write(config.join("config.toml"), "default_packs = []\n").unwrap();
+        let app_folders = crate::folders::Folders::local(config);
+        // Copy personal rows into app_folders.personal_dir() for preview check.
+        let preview_ko = preview(
+            &app_folders,
+            &ko,
+            "도구를 활용해 보고서도 활용했습니다.",
+            Format::Markdown,
+            Language::Korean,
+            None,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(preview_ko.before, 0);
+        assert_eq!(preview_ko.after, 1);
+
+        let loaded = lists::load(&ListOptions {
+            config_dir: f.personal.join("no-lists"),
+            project_dir: None,
+            default_packs: false,
+            extra_terms: Vec::new(),
+            reader: None,
+            packs: vec!["my-voice".into()],
+            language: None,
+            personal_dir: Some(f.personal.clone()),
+        })
+        .unwrap();
+        let ko_found = check("도구를 활용해 보고서도 활용했습니다.", Format::Markdown, &loaded.terms).unwrap();
+        assert_eq!(ko_found.len(), 2, "{ko_found:?}");
+        let en_found = check("We provide logs and provided summaries.", Format::Markdown, &loaded.terms).unwrap();
+        assert_eq!(en_found.len(), 2, "{en_found:?}");
+
+        let before_rm = fs::read_to_string(&added.path).unwrap();
+        remove(&f.personal, &f.state, "provide", &PersonalScope::Pack("my-voice".into())).unwrap();
+        let after_rm = fs::read_to_string(&added.path).unwrap();
+        let expected: String = before_rm
+            .split_inclusive('\n')
+            .filter(|l| !l.starts_with("provide,"))
+            .collect();
+        assert_eq!(after_rm, expected);
+    }
+
+    #[test]
+    fn invalid_or_oversized_regex_is_refused_without_touching_disk() {
+        let f = folders();
+        let mut bad = row("활용하다", PersonalKind::Replace("쓰다".into()), "voice 2026-12-19");
+        bad.regex = Some("(unclosed".into());
+        assert!(add(&f.personal, &f.state, &bad, None).is_err());
+        assert!(!f.personal.join("terms.csv").exists());
+
+        let mut too_long = row("a", PersonalKind::Replace("b".into()), "voice 2026-12-19");
+        too_long.regex = Some("a".repeat(MAX_REGEX_BYTES + 1));
+        assert!(add(&f.personal, &f.state, &too_long, None).is_err());
+        assert!(!f.personal.join("terms.csv").exists());
+
+        let mut newline = row("a", PersonalKind::Replace("b".into()), "voice 2026-12-19");
+        newline.regex = Some("a\nb".into());
+        assert!(add(&f.personal, &f.state, &newline, None).is_err());
+        assert!(!f.personal.join("terms.csv").exists());
+
+        assert_eq!(normalize_regex(None).unwrap(), None);
+        assert_eq!(normalize_regex(Some("   ")).unwrap(), None);
+        assert_eq!(normalize_regex(Some(" foo ")).unwrap().as_deref(), Some("foo"));
+        assert!(normalize_regex(Some(&"a".repeat(MAX_REGEX_BYTES))).unwrap().is_some());
+        assert!(normalize_regex(Some(&"a".repeat(MAX_REGEX_BYTES + 1))).is_err());
+        assert!(normalize_regex(Some("a\rb")).is_err());
     }
 }
